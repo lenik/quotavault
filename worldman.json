@@ -1,0 +1,13 @@
+{
+    "specVersion": "1.0.0",
+    "name": "quotavault",
+    "repo": "quotavault",
+    "portBase": 745,
+    "status": "full",
+    "layout": {
+        "backend": "backend",
+        "web": "web",
+        "prisma": "prisma",
+        "docs": "docs"
+    }
+}

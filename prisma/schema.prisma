@@ -1,0 +1,283 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id Int @id @default(autoincrement())
+
+  code String @unique @default(cuid())
+
+  username String @unique
+  email    String?
+
+  displayName String
+
+  passwordHash String
+
+  role String @default("user")
+
+  locale  String @default("en-US")
+  themeId String @default("light-moe-girl")
+  /// IANA default timezone for accounts that do not override
+  timezone String @default("UTC")
+
+  /// Relative path under data/, e.g. avatars/<code>/original.jpg
+  avatarOriginal String?
+  /// 128×128 icon path under data/, e.g. avatars/<code>/icon.png
+  avatarIcon String?
+
+  apiTokenHash String? @unique
+
+  reminderConfig String?
+
+  disabled Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions           AuthSession[]
+  accounts           VaultAccount[]
+  categories         Category[]
+  providers          Provider[]
+  subscriptionTypes  SubscriptionType[]
+  usageMonths        UsageMonth[]
+  usageEvents        UsageEvent[]
+}
+
+model AuthSession {
+  id Int @id @default(autoincrement())
+
+  tokenHash String @unique
+  userId    Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Per-user category dictionary. Color used for progress bars.
+model Category {
+  id Int @id @default(autoincrement())
+
+  code   String @unique @default(cuid())
+  userId Int
+
+  name      String
+  /// CSS color for progress bars (used when colorDerived=false).
+  color     String  @default("#6366f1")
+  /// When true, tint is derived from name + theme --derived-* shifts.
+  colorDerived Boolean @default(true)
+  sortOrder Int     @default(0)
+  archived  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  providers Provider[]
+  accounts  VaultAccount[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+/// Provider under a category. Color used for account card background.
+model Provider {
+  id Int @id @default(autoincrement())
+
+  code       String @unique @default(cuid())
+  userId     Int
+  categoryId Int
+
+  name      String
+  /// CSS color for card background tint (used when colorDerived=false).
+  color     String  @default("#fdf2f8")
+  /// When true, tint is derived from name + theme --derived-* shifts.
+  colorDerived Boolean @default(true)
+  /// Relative path under data/, e.g. avatars/providers/<code>/icon.png
+  icon      String?
+  /// JSON array length 10: [{name, unit}|null, ...] — labels for quota1..quota10
+  quotaDefs String?
+  sortOrder Int     @default(0)
+  archived  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category           Category           @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  accounts           VaultAccount[]
+  subscriptionTypes  SubscriptionType[]
+
+  @@unique([userId, categoryId, name])
+  @@index([userId])
+  @@index([categoryId])
+}
+
+/// Subscription plan (name + fee) — always scoped to a provider.
+model SubscriptionType {
+  id Int @id @default(autoincrement())
+
+  code   String @unique @default(cuid())
+  userId Int
+
+  providerId Int
+
+  name          String
+  fee           Float  @default(0)
+  currency      String @default("USD")
+  /// month | year | once
+  billingPeriod String @default("month")
+
+  sortOrder Int     @default(0)
+  archived  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider Provider       @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  accounts VaultAccount[]
+
+  @@unique([userId, providerId, name])
+  @@index([userId])
+  @@index([providerId])
+}
+
+model VaultAccount {
+  id Int @id @default(autoincrement())
+
+  code   String @unique @default(cuid())
+  userId Int
+
+  /// Optional display name; UI falls back to login.
+  alias String @default("")
+
+  categoryId         Int?
+  providerId         Int?
+  subscriptionTypeId Int?
+
+  loginEnc    String?
+  passwordEnc String?
+  apiKeyEnc   String?
+
+  loginHint  String?
+  apiKeyHint String?
+
+  /// Relative path under data/, e.g. avatars/accounts/<code>/original.jpg
+  avatarOriginal String?
+  /// 128×128 icon path under data/
+  avatarIcon String?
+
+  billDay  Int    @default(1)
+  billTime String @default("00:00")
+  /// IANA timezone override; empty/null → use user.timezone
+  timezone String?
+  /// Subscription start year-month YYYY-MM. Expire / periods derive from this + plan billingPeriod.
+  startYearMonth String?
+  /// When true, subscription renews; countdown uses bill cycle. When false, countdown uses expiresAt.
+  autoRenew Boolean @default(true)
+
+  /// Primary progress-bar capacity (legacy / overall)
+  quotaTotal Float @default(100)
+  /// Approx. capacity slots (provider-defined names/units)
+  quota1  Float?
+  quota2  Float?
+  quota3  Float?
+  quota4  Float?
+  quota5  Float?
+  quota6  Float?
+  quota7  Float?
+  quota8  Float?
+  quota9  Float?
+  quota10 Float?
+
+  notes String?
+
+  reminderConfig String?
+
+  archived  Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category         Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  provider         Provider?         @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  subscriptionType SubscriptionType? @relation(fields: [subscriptionTypeId], references: [id], onDelete: SetNull)
+  usageMonths      UsageMonth[]
+  usageEvents      UsageEvent[]
+
+  @@index([userId])
+  @@index([userId, archived])
+  @@index([categoryId])
+  @@index([providerId])
+  @@index([subscriptionTypeId])
+}
+
+model UsageMonth {
+  id Int @id @default(autoincrement())
+
+  code      String @unique @default(cuid())
+  userId    Int
+  accountId Int
+
+  yearMonth String
+
+  used       Float @default(0)
+  quotaTotal Float @default(100)
+  /// Consumed amounts for quota1..quota10
+  quota1  Float @default(0)
+  quota2  Float @default(0)
+  quota3  Float @default(0)
+  quota4  Float @default(0)
+  quota5  Float @default(0)
+  quota6  Float @default(0)
+  quota7  Float @default(0)
+  quota8  Float @default(0)
+  quota9  Float @default(0)
+  quota10 Float @default(0)
+
+  note String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account VaultAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, yearMonth])
+  @@index([userId, yearMonth])
+  @@index([accountId])
+}
+
+model UsageEvent {
+  id Int @id @default(autoincrement())
+
+  code      String @unique @default(cuid())
+  userId    Int
+  accountId Int
+
+  yearMonth String
+  mode      String
+  amount    Float
+  usedAfter Float
+  note      String?
+
+  createdAt DateTime @default(now())
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account VaultAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([userId, yearMonth])
+  @@index([accountId, createdAt])
+}
