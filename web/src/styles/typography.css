@@ -1,0 +1,36 @@
+/* Text colors */
+
+@layer utilities {
+  .text-color-heading {
+    color: var(--foreground);
+  }
+
+  .text-brand {
+    color: var(--foreground);
+    font-size: calc(var(--font-size) * 1.071);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+}
+
+@layer utilities {
+  .text-size-micro {
+    font-size: calc(var(--font-size) * 0.643);
+  }
+
+  .text-size-caption {
+    font-size: calc(var(--font-size) * 0.715);
+  }
+
+  .text-size-meta {
+    font-size: calc(var(--font-size) * 0.786);
+  }
+
+  .text-section-label {
+    font-size: calc(var(--font-size) * 0.715);
+    font-weight: 700;
+    color: var(--muted-foreground);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+}

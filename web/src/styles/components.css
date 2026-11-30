@@ -1,0 +1,21 @@
+@layer components {
+  .input {
+    @apply w-full rounded-lg border border-border bg-input-background px-2.5 py-1.5 text-xs outline-none transition;
+    @apply focus:border-ring focus:ring-2 focus:ring-ring/30;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground;
+    @apply transition hover:opacity-90 disabled:opacity-50;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground;
+    @apply transition hover:bg-muted;
+  }
+
+  .btn-outline {
+    @apply inline-flex items-center justify-center rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium;
+    @apply transition hover:bg-muted;
+  }
+}

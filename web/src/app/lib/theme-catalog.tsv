@@ -1,0 +1,136 @@
+innocent	Innocent	light	minor
+dark-innocent	Dark Innocent	dark	minor
+light-maiden	Light Maiden	light	minor
+dark-maiden	Dark Maiden	dark	minor
+light-lgbtq	Light LGBTQ	light	minor
+dark-lgbtq	Dark LGBTQ	dark	minor
+light-lesbian	Light Lesbian	light	minor
+dark-lesbian	Dark Lesbian	dark	minor
+ms-dos	MS-DOS	dark	vibe
+matrix-ii	Matrix II	dark	vibe
+light-x-files	Light X-Files	light	vibe
+dark-x-files	Dark X-Files	dark	vibe
+light-only-yesterday	Light Only Yesterday	light	vibe
+dark-only-yesterday	Dark Only Yesterday	dark	vibe
+light-morandi	Light Morandi	light	vibe
+dark-morandi	Dark Morandi	dark	vibe
+light-aroma	Light Aroma	light	vibe
+dark-aroma	Dark Aroma	dark	vibe
+light-lady	Light Lady	light	minor
+dark-lady	Dark Lady	dark	minor
+light-gal	Light Gal	light	minor
+dark-gal	Dark Gal	dark	minor
+light-tomboy	Light Tomboy	light	minor
+dark-tomboy	Dark Tomboy	dark	minor
+light-gym-bro	Light Gym Bro	light	minor
+dark-gym-bro	Dark Gym Bro	dark	minor
+light-femboy	Light Femboy	light	minor
+dark-femboy	Dark Femboy	dark	minor
+light-moe-girl	Light Moe Girl	light	minor
+dark-moe-girl	Dark Moe Girl	dark	minor
+light-liaozhai	Light Liaozhai	light	vibe
+dark-liaozhai	Dark Liaozhai	dark	vibe
+light-thrones	Light Game of Thrones	light	vibe
+dark-thrones	Dark Game of Thrones	dark	vibe
+light-january	Light January	light	vibe
+dark-january	Dark January	dark	vibe
+light-february	Light February	light	vibe
+dark-february	Dark February	dark	vibe
+light-march	Light March	light	vibe
+dark-march	Dark March	dark	vibe
+light-april	Light April	light	vibe
+dark-april	Dark April	dark	vibe
+light-may	Light May	light	vibe
+dark-may	Dark May	dark	vibe
+light-june	Light June	light	vibe
+dark-june	Dark June	dark	vibe
+light-july	Light July	light	vibe
+dark-july	Dark July	dark	vibe
+light-august	Light August	light	vibe
+dark-august	Dark August	dark	vibe
+light-september	Light September	light	vibe
+dark-september	Dark September	dark	vibe
+light-october	Light October	light	vibe
+dark-october	Dark October	dark	vibe
+light-november	Light November	light	vibe
+dark-november	Dark November	dark	vibe
+light-december	Light December	light	vibe
+dark-december	Dark December	dark	vibe
+country-brasil	Country: Brasil	light	country
+dark-country-brasil	Country: Brasil (Dark)	dark	country
+country-canada	Country: Canada	light	country
+dark-country-canada	Country: Canada (Dark)	dark	country
+country-china	Country: China	light	country
+dark-country-china	Country: China (Dark)	dark	country
+country-german	Country: German	light	country
+dark-country-german	Country: German (Dark)	dark	country
+country-india	Country: India	light	country
+dark-country-india	Country: India (Dark)	dark	country
+country-italy	Country: Italy	light	country
+dark-country-italy	Country: Italy (Dark)	dark	country
+country-japan	Country: Japan	light	country
+dark-country-japan	Country: Japan (Dark)	dark	country
+country-norway	Country: Norway	light	country
+dark-country-norway	Country: Norway (Dark)	dark	country
+country-russia	Country: Russia	light	country
+dark-country-russia	Country: Russia (Dark)	dark	country
+country-taiwan	Country: Taiwan	light	country
+dark-country-taiwan	Country: Taiwan (Dark)	dark	country
+country-thai	Country: Thai	light	country
+dark-country-thai	Country: Thai (Dark)	dark	country
+country-uk	Country: UK	light	country
+dark-country-uk	Country: UK (Dark)	dark	country
+country-ukraine	Country: Ukraine	light	country
+dark-country-ukraine	Country: Ukraine (Dark)	dark	country
+country-usa	Country: USA	light	country
+dark-country-usa	Country: USA (Dark)	dark	country
+country-viet	Country: Viet	light	country
+dark-country-viet	Country: Viet (Dark)	dark	country
+country-france	Country: France	light	country
+dark-country-france	Country: France (Dark)	dark	country
+country-mexico	Country: Mexico	light	country
+dark-country-mexico	Country: Mexico (Dark)	dark	country
+country-korea	Country: Korea	light	country
+dark-country-korea	Country: Korea (Dark)	dark	country
+country-arab	Country: Arab	light	country
+dark-country-arab	Country: Arab (Dark)	dark	country
+country-indonesia	Country: Indonesia	light	country
+dark-country-indonesia	Country: Indonesia (Dark)	dark	country
+country-netherlands	Country: Netherlands	light	country
+dark-country-netherlands	Country: Netherlands (Dark)	dark	country
+country-poland	Country: Poland	light	country
+dark-country-poland	Country: Poland (Dark)	dark	country
+country-turkey	Country: Turkey	light	country
+dark-country-turkey	Country: Turkey (Dark)	dark	country
+country-sweden	Country: Sweden	light	country
+dark-country-sweden	Country: Sweden (Dark)	dark	country
+country-denmark	Country: Denmark	light	country
+dark-country-denmark	Country: Denmark (Dark)	dark	country
+country-finland	Country: Finland	light	country
+dark-country-finland	Country: Finland (Dark)	dark	country
+country-czech	Country: Czech	light	country
+dark-country-czech	Country: Czech (Dark)	dark	country
+country-romania	Country: Romania	light	country
+dark-country-romania	Country: Romania (Dark)	dark	country
+country-greece	Country: Greece	light	country
+dark-country-greece	Country: Greece (Dark)	dark	country
+country-hungary	Country: Hungary	light	country
+dark-country-hungary	Country: Hungary (Dark)	dark	country
+country-bulgaria	Country: Bulgaria	light	country
+dark-country-bulgaria	Country: Bulgaria (Dark)	dark	country
+country-kazakhstan	Country: Kazakhstan	light	country
+dark-country-kazakhstan	Country: Kazakhstan (Dark)	dark	country
+country-philippines	Country: Philippines	light	country
+dark-country-philippines	Country: Philippines (Dark)	dark	country
+country-bengal	Country: Bengal	light	country
+dark-country-bengal	Country: Bengal (Dark)	dark	country
+country-marathi	Country: Marathi	light	country
+dark-country-marathi	Country: Marathi (Dark)	dark	country
+country-tamil	Country: Tamil	light	country
+dark-country-tamil	Country: Tamil (Dark)	dark	country
+country-telugu	Country: Telugu	light	country
+dark-country-telugu	Country: Telugu (Dark)	dark	country
+country-hebrew	Country: Hebrew	light	country
+dark-country-hebrew	Country: Hebrew (Dark)	dark	country
+country-swahili	Country: Swahili	light	country
+dark-country-swahili	Country: Swahili (Dark)	dark	country

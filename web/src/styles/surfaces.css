@@ -1,0 +1,219 @@
+/* Page and shell surfaces — prefer these over hardcoded slate/white */
+
+@layer utilities {
+  .bg-surface-page {
+    background-color: var(--background);
+  }
+
+  .surface-card {
+    background-color: var(--card);
+    color: var(--card-foreground);
+    border-color: var(--border);
+  }
+
+  .surface-muted {
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+  }
+
+  .surface-panel {
+    background-color: var(--card);
+    color: var(--card-foreground);
+    border: 1px solid var(--border);
+  }
+
+  .app-shell {
+    font-size: var(--text-ui);
+  }
+
+  .panel-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent;
+  }
+
+  .panel-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .panel-scroll::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+    border-radius: 4px;
+  }
+
+  .panel-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
+  }
+
+  .table-scroll {
+    overflow: auto;
+    background-color: var(--card);
+    /* Avoid reserved gutter that shows as a white strip beside the table */
+    scrollbar-gutter: auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent) transparent;
+  }
+
+  .table-scroll > table {
+    width: 100%;
+    background-color: var(--card);
+  }
+
+  .table-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .table-scroll::-webkit-scrollbar-track {
+    background: var(--card);
+  }
+
+  .table-scroll::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+    border-radius: 5px;
+  }
+
+  .table-scroll::-webkit-scrollbar-corner {
+    background: var(--card);
+  }
+}
+
+/*
+ * Sticky table header surface — distinct from row selection (bg-accent).
+ * Mixes muted into card so it stays subtle in light themes and does not
+ * collapse onto the same token as accent (many dark themes set muted=accent).
+ */
+@layer components {
+  .table-th {
+    background-color: color-mix(in oklab, var(--muted) 55%, var(--card));
+    color: var(--muted-foreground);
+    border-color: var(--border);
+  }
+
+  /* Theme-aware zebra + hover for data tables — keep stripes barely noticeable */
+  .table-row {
+    transition: background-color 120ms ease;
+  }
+
+  .table-row:nth-child(odd) {
+    background-color: color-mix(in oklab, var(--muted) 8%, var(--card));
+  }
+
+  .table-row:nth-child(even) {
+    background-color: var(--card);
+  }
+
+  .table-row:hover {
+    background-color: color-mix(in oklab, var(--accent) 35%, var(--card));
+  }
+
+  .table-row-prefer {
+    background-color: color-mix(in oklab, #f97316 8%, var(--card)) !important;
+  }
+
+  .table-row-prefer:hover {
+    background-color: color-mix(in oklab, #f97316 14%, var(--card)) !important;
+  }
+}
+
+/*
+ * Safety-net bridge for any leftover slate/blue/white utilities.
+ * Prefer semantic classes in components: bg-primary, bg-muted, border-border, …
+ * Do NOT remap emerald/amber/red — those stay as status/category colors.
+ */
+@layer utilities {
+  .bg-white {
+    background-color: var(--card);
+  }
+
+  .bg-slate-50,
+  .bg-slate-100,
+  .bg-gray-50,
+  .bg-gray-100 {
+    background-color: var(--muted);
+  }
+
+  .hover\:bg-slate-50:hover,
+  .hover\:bg-slate-100:hover,
+  .hover\:bg-slate-200:hover {
+    background-color: color-mix(in oklab, var(--muted) 85%, var(--foreground));
+  }
+
+  .text-slate-300,
+  .text-slate-400,
+  .text-slate-500,
+  .text-slate-600,
+  .text-gray-400,
+  .text-gray-500,
+  .text-gray-600 {
+    color: var(--muted-foreground);
+  }
+
+  .text-slate-700,
+  .text-slate-800 {
+    color: var(--foreground);
+  }
+
+  .border-black\/5,
+  .border-black\/10,
+  .border-black\/\[0\.04\],
+  .border-black\/\[0\.06\],
+  .border-black\/\[0\.08\],
+  .border-slate-100,
+  .border-slate-200,
+  .border-gray-200 {
+    border-color: var(--border);
+  }
+
+  .bg-blue-50,
+  .bg-blue-50\/80,
+  .bg-blue-50\/90,
+  .bg-blue-100 {
+    background-color: color-mix(in oklab, var(--primary) 14%, var(--card));
+  }
+
+  .hover\:bg-blue-100:hover,
+  .hover\:bg-blue-100\/70:hover {
+    background-color: color-mix(in oklab, var(--primary) 22%, var(--card));
+  }
+
+  .bg-blue-500,
+  .bg-blue-600,
+  .bg-blue-700,
+  .hover\:bg-blue-700:hover {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .text-blue-500,
+  .text-blue-600,
+  .text-blue-700 {
+    color: var(--primary);
+  }
+
+  .hover\:text-blue-600:hover,
+  .hover\:text-blue-700:hover {
+    color: var(--primary);
+  }
+
+  .border-blue-100,
+  .border-blue-100\/80,
+  .border-blue-200,
+  .border-blue-400,
+  .border-blue-500 {
+    border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
+  }
+
+  .border-l-blue-500 {
+    border-left-color: var(--primary);
+  }
+
+  .ring-blue-200,
+  .ring-blue-400,
+  .ring-blue-500\/20 {
+    --tw-ring-color: color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#000000"/>
+  <g transform="translate(20,20) scale(3.66)" fill="#fff"><path d="M11.925 24l-4.784-12.04L24 12.04 11.925 24zM0 12.04L11.925 0v24L0 12.04z"/></g>
+</svg>
