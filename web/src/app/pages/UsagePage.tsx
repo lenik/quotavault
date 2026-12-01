@@ -13,7 +13,6 @@ import {
   Layers,
   LayoutGrid,
   List,
-  MoreHorizontal,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -127,7 +126,7 @@ export function UsagePage({ locale }: { locale: Locale }) {
     setLogTick((n) => n + 1);
   }
 
-  /** Open detail pane only from non-interactive row chrome (not slider/buttons/inputs). */
+  /** Toggle detail pane from non-interactive row chrome (not slider/buttons/inputs). */
   function selectFromRowClick(e: React.MouseEvent, rowId: string) {
     const el = e.target as HTMLElement | null;
     if (
@@ -137,7 +136,7 @@ export function UsagePage({ locale }: { locale: Locale }) {
     ) {
       return;
     }
-    setSelectedId(rowId);
+    setSelectedId((cur) => (cur === rowId ? null : rowId));
   }
 
   const load = useCallback(async () => {
@@ -602,15 +601,19 @@ export function UsagePage({ locale }: { locale: Locale }) {
                                     ? t(locale, 'collapseDivTasks')
                                     : t(locale, 'expandDivTasks')
                                 }
+                                aria-label={
+                                  allDivOpen
+                                    ? t(locale, 'collapseDivTasks')
+                                    : t(locale, 'expandDivTasks')
+                                }
                                 aria-expanded={allDivOpen}
                                 onClick={() => setAllDivOpen(!allDivOpen)}
-                                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                className="inline-flex items-center justify-center rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                               >
-                                <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
                                 {allDivOpen ? (
-                                  <ChevronDown className="h-3 w-3" aria-hidden />
+                                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
                                 ) : (
-                                  <ChevronRight className="h-3 w-3" aria-hidden />
+                                  <ChevronRight className="h-3.5 w-3.5" aria-hidden />
                                 )}
                               </button>
                             </th>
@@ -1017,25 +1020,25 @@ function UsageRow({
                     ? t(locale, 'collapseDivTasks')
                     : t(locale, 'expandDivTasks')
                 }
+                aria-label={
+                  divExpanded
+                    ? t(locale, 'collapseDivTasks')
+                    : t(locale, 'expandDivTasks')
+                }
                 aria-expanded={divExpanded}
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleDivExpand?.();
                 }}
-                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="inline-flex items-center justify-center rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
                 {divExpanded ? (
-                  <ChevronDown className="h-3 w-3" aria-hidden />
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
                 ) : (
-                  <ChevronRight className="h-3 w-3" aria-hidden />
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden />
                 )}
               </button>
-            ) : (
-              <span className="inline-flex px-1 text-muted-foreground/40" aria-hidden>
-                <MoreHorizontal className="h-3.5 w-3.5" />
-              </span>
-            )}
+            ) : null}
           </td>
         )}
       </tr>
