@@ -1,31 +1,32 @@
 # Port base 745 → deploy backend 6745 / web 8745
+# Prefer instance dir (/home/instance/quotavault.1) for prod; this file is the template.
 services:
   backend:
+    image: quotavault:1.0
     build:
       context: ..
       dockerfile: docker/Dockerfile
+    container_name: quotavault
     ports:
       - "6745:6745"
     environment:
-      DATABASE_URL: file:/data/quotavault.db
+      DATABASE_URL: file:/app/data/quotavault.db
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin#changeme}
       PORT: "6745"
       HOST: "0.0.0.0"
     volumes:
-      - quotavault-data:/data
+      - ${QUOTAVAULT_DATA:-../data}:/app/data
     restart: unless-stopped
 
   web:
     image: nginx:1.27-alpine
+    container_name: quotavault-web
     ports:
       - "8745:80"
     volumes:
-      - ../web/dist:/usr/share/nginx/html:ro
+      - ${QUOTAVAULT_WEB_DIST:-../web/dist}:/usr/share/nginx/html:ro
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - backend
     restart: unless-stopped
-
-volumes:
-  quotavault-data:
