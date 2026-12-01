@@ -28,6 +28,9 @@ COPY backend ./backend
 COPY web/dist ./web/dist
 COPY web/public ./web/public
 COPY web/package.json web/
+# Packaged Debian changelogs for Settings version history
+COPY debian/changelog ./backend/changelog/en
+COPY debian/changelog-zh_CN ./backend/changelog/zh_CN
 
 RUN mkdir -p /app/data \
   && ln -sf /usr/local/node/bin/node /usr/local/bin/node \

@@ -1,0 +1,17 @@
+quotavault (1.0.0) unstable; urgency=medium
+
+  * QuotaVault 首发：多账号凭证库，支持账单日周期
+  * Session 鉴权、凭证加密、管理员初始化与个人 API Token
+  * 账号看板：卡片/列表、分组、共享排序与紧迫度排序
+  * 多配额容量/已用槽位，支持打卡与周期进度
+  * 用量页：进度滑条、周期起止/到期、建议优先提示
+  * 分割任务（日/周/月槽位），Font Awesome 图标与选择器
+  * 分割任务展开为进度下的子行；Ctrl 切换非当前槽位
+  * 用量变更日志，支持多级 Ctrl+Z 撤销，详情栏可还原/清空
+  * 点击行内非交互区域可开关右侧用量详情栏
+  * 账号/用量编辑器采用固定高度页签（账号、账单、配额、任务）
+  * 主题/语言切换、分类/服务商字典、CSV/JSON 导入
+  * 设置「关于」展示应用版本与 Debian changelog 历史
+  * Docker 镜像，以及通过 DEPLOY_TARGET 的 deploy / upload-db / download-db
+
+ -- QuotaVault <quotavault@local>  Tue, 01 Dec 2026 16:40:00 +0800

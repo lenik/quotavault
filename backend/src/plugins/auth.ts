@@ -11,6 +11,8 @@ const PUBLIC_EXACT = new Set([
   '/api/auth/login',
   '/api/auth/register',
   '/api/auth/logout',
+  '/api/version',
+  '/api/v1/version',
 ]);
 
 function isPublic(url: string): boolean {
@@ -60,7 +62,10 @@ export async function registerAuth(fastify: FastifyInstance) {
     req.authUser = user;
 
     if (isPublic(req.url)) {
-      if (req.url.startsWith('/api/v1/') && !user) {
+      const pathOnly = (req.url.split('?')[0] ?? req.url).replace(/\/$/, '') || '/';
+      const versionPublic =
+        pathOnly === '/api/version' || pathOnly === '/api/v1/version';
+      if (req.url.startsWith('/api/v1/') && !user && !versionPublic) {
         return reply.status(401).send({ error: 'Unauthorized — use Authorization: Bearer <API_TOKEN>' });
       }
       return;

@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { loadVersionInfo } from '../lib/changelog.js';
 import {
   adjustUsage,
   listAccounts,
@@ -7,6 +8,14 @@ import {
 
 /** Public Router / script API — authenticated via USER_API_TOKEN */
 export async function v1Routes(app: FastifyInstance) {
+  /** Debian changelog version history — no auth required */
+  const versionHandler = async (req: FastifyRequest) => {
+    const q = (req.query ?? {}) as { lang?: string };
+    return loadVersionInfo(q.lang, String(req.headers['accept-language'] ?? ''));
+  };
+  app.get('/api/version', versionHandler);
+  app.get('/api/v1/version', versionHandler);
+
   app.get('/api/v1/accounts', async (req) => {
     const accounts = await listAccounts(req.authUser!.id);
     return {

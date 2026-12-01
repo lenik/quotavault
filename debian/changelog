@@ -1,0 +1,17 @@
+quotavault (1.0.0) unstable; urgency=medium
+
+  * Initial QuotaVault release: multi-account credential vault with bill-day cycles
+  * Session auth, encrypted secrets, admin bootstrap, and personal API tokens
+  * Accounts board with card/list views, group-by, shared sort, and urgency ranking
+  * Multi-quota capacity/consumed slots with check-in and period progress
+  * Usage page with progress slider, period begin/expires, and prefer-use hints
+  * Division tasks (daily/weekly/monthly slots) with Font Awesome icons and picker
+  * Div tasks as expandable sub-rows under progress; Ctrl toggles non-current slots
+  * Usage change log with multi-level Ctrl+Z undo and restore/clear from detail pane
+  * Right-hand usage detail pane toggles from non-interactive row chrome
+  * Account/usage editors with stable-height tabs (account, billing, quotas, tasks)
+  * Theme/locale switchers, dicts for categories/providers, and CSV/JSON import
+  * Settings About panel shows app version and Debian changelog history
+  * Docker image plus `make deploy` / `upload-db` / `download-db` via DEPLOY_TARGET
+
+ -- QuotaVault <quotavault@local>  Tue, 01 Dec 2026 16:40:00 +0800

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Copy, Trash2 } from 'lucide-react';
+import { Camera, Copy, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, setToken, type User } from '../lib/api';
+import { api, setToken, type User, type VersionInfo } from '../lib/api';
 import { fileToBase64, makeAvatarIcon, blobToBase64 } from '../lib/avatar';
 import {
   THEME_GROUPS,
@@ -39,6 +39,8 @@ export function SettingsPage({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [version, setVersion] = useState<VersionInfo | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const grouped = themesByGroup();
 
@@ -47,6 +49,13 @@ export function SettingsPage({
     setEmail(user.email || '');
     setLocalTimezone(user.timezone || 'UTC');
   }, [user.displayName, user.email, user.timezone]);
+
+  useEffect(() => {
+    const lang = locale === 'zh-CN' ? 'zh_CN' : 'en';
+    void api<VersionInfo>(`/api/version?lang=${lang}`)
+      .then(setVersion)
+      .catch(() => setVersion(null));
+  }, [locale]);
 
   useEffect(() => {
     setLocalTheme(themeId);
@@ -408,12 +417,92 @@ export function SettingsPage({
         </button>
       </section>
 
-      <section className="rounded-xl border border-border bg-card p-3 shadow-sm">
+      <section className="mb-5 rounded-xl border border-border bg-card p-3 shadow-sm">
         <h2 className="text-section-label">{t(locale, 'account')}</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           @{user.username} · {user.role}
         </p>
       </section>
+
+      <section className="space-y-3 rounded-xl border border-border bg-card p-3 shadow-sm">
+        <h2 className="text-section-label">{t(locale, 'about')}</h2>
+        <p className="text-sm">
+          {t(locale, 'appVersion')}{' '}
+          <span className="font-medium tabular-nums">
+            {version?.appVersion ?? '…'}
+          </span>
+        </p>
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={() => setShowHistory(true)}
+        >
+          {t(locale, 'versionHistory')}
+        </button>
+        {(version?.changelog ?? []).slice(0, 1).map((entry) => (
+          <div key={entry.version} className="text-xs text-muted-foreground">
+            <div className="font-medium text-foreground">
+              {entry.version}
+              {entry.date ? (
+                <span className="ml-2 font-normal text-muted-foreground">
+                  {entry.date}
+                </span>
+              ) : null}
+            </div>
+            <ul className="mt-1.5 list-disc space-y-1 pl-4">
+              {entry.changes.slice(0, 5).map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+
+      {showHistory && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setShowHistory(false)}
+        >
+          <div
+            className="max-h-[80vh] w-full max-w-lg overflow-auto rounded-2xl border border-border bg-card p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold">{t(locale, 'versionHistory')}</h2>
+              <button
+                type="button"
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={() => setShowHistory(false)}
+                aria-label={t(locale, 'close')}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              {(version?.changelog ?? []).map((entry) => (
+                <div
+                  key={`${entry.version}-${entry.date ?? ''}`}
+                  className="border-t border-border pt-3 first:border-0 first:pt-0"
+                >
+                  <div className="font-medium">
+                    {entry.version}
+                    {entry.date ? (
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        {entry.date}
+                      </span>
+                    ) : null}
+                  </div>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                    {entry.changes.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

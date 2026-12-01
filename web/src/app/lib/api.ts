@@ -28,6 +28,11 @@ export type User = {
   avatarIconUrl?: string | null;
 };
 
+export type VersionInfo = {
+  appVersion: string;
+  changelog: Array<{ version: string; date?: string; changes: string[] }>;
+};
+
 export type BillCycle = {
   periodStart: string;
   periodEnd: string;
