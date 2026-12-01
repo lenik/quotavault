@@ -300,12 +300,14 @@ export function billInstant(
 /**
  * Current billing window [periodStart, periodEnd).
  * periodEnd is the next reset instant.
+ * `periodOffset` shifts by whole bill periods (negative = past).
  */
 export function currentBillPeriod(
   billDay: number,
   billTime: string,
   now: Date = new Date(),
   timeZone: string = 'UTC',
+  periodOffset = 0,
 ): { periodStart: Date; periodEnd: Date } {
   const tz = normalizeTz(timeZone);
   const { y, m } = tzYmd(now, tz);
@@ -314,9 +316,45 @@ export function currentBillPeriod(
   if (now < start) {
     start = billInstant(y, m - 1, billDay, billTime, tz);
   }
+  if (periodOffset !== 0) {
+    const p = getTzParts(start, tz);
+    start = billInstant(p.y, p.m + periodOffset, billDay, billTime, tz);
+  }
   const startParts = getTzParts(start, tz);
   const end = billInstant(startParts.y, startParts.m + 1, billDay, billTime, tz);
   return { periodStart: start, periodEnd: end };
+}
+
+/** YYYY-MM of the bill-period start that contains `now`, shifted by `periodOffset`. */
+export function billPeriodYearMonth(
+  billDay: number,
+  billTime: string,
+  now: Date = new Date(),
+  timeZone: string = 'UTC',
+  periodOffset = 0,
+): string {
+  const tz = normalizeTz(timeZone);
+  const { periodStart } = currentBillPeriod(billDay, billTime, now, tz, periodOffset);
+  const p = getTzParts(periodStart, tz);
+  return `${p.y}-${pad2(p.m)}`;
+}
+
+/**
+ * UI month picker value → relative period offset from calendar "now".
+ * Selecting previous calendar month means one bill period backward
+ * (the YYYY-MM label itself is only an offset calculator).
+ */
+export function uiMonthToPeriodOffset(
+  selectedYm: string | null | undefined,
+  now: Date = new Date(),
+  timeZone: string = 'UTC',
+): number {
+  const sel = normalizeYearMonth(selectedYm);
+  if (!sel) return 0;
+  const tz = normalizeTz(timeZone);
+  const { y, m } = tzYmd(now, tz);
+  const currentYm = `${y}-${pad2(m)}`;
+  return monthsBetweenYm(currentYm, sel);
 }
 
 export function computeCycle(

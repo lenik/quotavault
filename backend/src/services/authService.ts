@@ -229,6 +229,41 @@ export async function updateProfile(
   return toPublicUser(serializeUser(user));
 }
 
+export async function changePassword(
+  userId: number,
+  input: { currentPassword: string; newPassword: string },
+) {
+  const current = input.currentPassword ?? '';
+  const next = input.newPassword ?? '';
+  if (!current) {
+    const err = new Error('Current password is required');
+    (err as Error & { statusCode?: number }).statusCode = 400;
+    throw err;
+  }
+  if (!next || next.length < 5) {
+    const err = new Error('New password must be at least 5 characters');
+    (err as Error & { statusCode?: number }).statusCode = 400;
+    throw err;
+  }
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!verifyPassword(current, user.passwordHash)) {
+    const err = new Error('Current password is incorrect');
+    (err as Error & { statusCode?: number }).statusCode = 400;
+    throw err;
+  }
+  if (current === next) {
+    const err = new Error('New password must differ from the current one');
+    (err as Error & { statusCode?: number }).statusCode = 400;
+    throw err;
+  }
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: hashPassword(next) },
+  });
+  // Invalidate other sessions so a stolen cookie cannot keep working after a reset.
+  await prisma.authSession.deleteMany({ where: { userId } });
+}
+
 /** Admin: list users */
 export async function listUsers() {
   const rows = await prisma.user.findMany({ orderBy: { id: 'asc' } });

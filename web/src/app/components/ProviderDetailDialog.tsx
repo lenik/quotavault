@@ -1,15 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, type DictItem, type QuotaDef, type SubscriptionItem } from '../lib/api';
+import {
+  api,
+  type DictItem,
+  type DivTask,
+  type QuotaDef,
+  type SubscriptionItem,
+} from '../lib/api';
 import { blobToBase64, makeAvatarIcon } from '../lib/avatar';
 import { ColorDerivedSwatch } from './ColorDerivedSwatch';
+import { DivTaskList } from './DivTasksEditor';
 import { ProviderIcon } from './ProviderIcon';
 import type { Locale } from '../lib/i18n';
 import { t } from '../lib/i18n';
 import { useEscClose } from '../hooks/useEscClose';
 import { colorFromProviderName } from '../lib/colorFromName';
 import { QUOTA_SLOTS, normalizeQuotaDefs } from '../lib/quotas';
+import { parseDivTasks } from '../lib/divTasks';
 
 export function ProviderDetailDialog({
   open,
@@ -36,6 +44,8 @@ export function ProviderDetailDialog({
     Array.from({ length: 10 }, () => null),
   );
   const [quotaBusy, setQuotaBusy] = useState(false);
+  const [divTasks, setDivTasks] = useState<DivTask[]>([]);
+  const [divBusy, setDivBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -43,6 +53,7 @@ export function ProviderDetailDialog({
     setLive(provider);
     setColor(provider.color || '#fdf2f8');
     setQuotaDefs(normalizeQuotaDefs(provider.quotaDefs));
+    setDivTasks(parseDivTasks(provider.divTasks));
     void api<{ subscriptions: SubscriptionItem[] }>(
       `/api/dicts/subscriptions?providerId=${encodeURIComponent(provider.id)}&all=1`,
     )
@@ -67,6 +78,25 @@ export function ProviderDetailDialog({
       toast.error(err instanceof Error ? err.message : t(locale, 'fail'));
     } finally {
       setQuotaBusy(false);
+    }
+  }
+
+  async function saveDivTasks(next: DivTask[]) {
+    setDivBusy(true);
+    try {
+      const tasks = next.filter((d) => d.name.trim());
+      const res = await api<{ provider: DictItem }>(`/api/dicts/providers/${provider!.id}`, {
+        method: 'PATCH',
+        json: { divTasks: tasks },
+      });
+      setLive(res.provider);
+      setDivTasks(parseDivTasks(res.provider.divTasks));
+      onChanged();
+      toast.success(t(locale, 'saved'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t(locale, 'fail'));
+    } finally {
+      setDivBusy(false);
     }
   }
 
@@ -238,6 +268,29 @@ export function ProviderDetailDialog({
               >
                 {t(locale, 'save')}
               </button>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-section-label mb-2">{t(locale, 'divTasks')}</h3>
+            <p className="mb-2 text-[10px] text-muted-foreground">{t(locale, 'divTasksHint')}</p>
+            <div className="mb-3 space-y-1.5 rounded-lg border border-border p-2">
+              <DivTaskList
+                locale={locale}
+                compact
+                tasks={divTasks}
+                onChange={setDivTasks}
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="btn-outline text-[11px]"
+                  disabled={divBusy}
+                  onClick={() => void saveDivTasks(divTasks)}
+                >
+                  {divBusy ? t(locale, 'saving') : t(locale, 'save')}
+                </button>
+              </div>
             </div>
           </div>
 

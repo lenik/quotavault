@@ -1,19 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Calendar,
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
   Copy,
   FileUp,
+  Layers,
   LayoutGrid,
   List,
+  MoreHorizontal,
   RefreshCw,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type UsageItem, type UsageStats } from '../lib/api';
 import { ImportModal } from '../components/ImportModal';
+import { UsageDetailPane } from '../components/UsageDetailPane';
+import { UsageEditDialog } from '../components/UsageEditDialog';
 import { UsageSlider } from '../components/UsageSlider';
 import { useRowContextMenu, type ContextMenuItem } from '../components/RowContextMenu';
 import { ProviderIcon } from '../components/ProviderIcon';
@@ -24,10 +32,11 @@ import {
   type GroupMode,
 } from '../components/GroupByToggle';
 import { progressFillColor, resolveProviderBg } from '../lib/colorFromName';
+import { divDoneSlots, faIconClass } from '../lib/divTasks';
 import {
-  activeQuotaSlots,
   normalizeQuotaDefs,
   quotaKey,
+  visibleUsageQuotaSlots,
 } from '../lib/quotas';
 import {
   compareSortValues,
@@ -73,6 +82,7 @@ export function UsagePage({ locale }: { locale: Locale }) {
   const [stats, setStats] = useState<UsageStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
+  const [editRow, setEditRow] = useState<UsageItem | null>(null);
   const [view, setView] = useState<ViewMode>(() =>
     localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards',
   );
@@ -80,7 +90,55 @@ export function UsagePage({ locale }: { locale: Locale }) {
     parseGroupMode(localStorage.getItem(GROUP_KEY)),
   );
   const [sort, setSort] = useState(() => loadUsageSort('qv_usage_sort'));
+  /** Per usage-row div-task expand; missing key => expanded (default). */
+  const [divOpen, setDivOpen] = useState<Record<string, boolean>>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [logTick, setLogTick] = useState(0);
+  type UndoEntry =
+    | { type: 'used'; accountId: string; used: number }
+    | { type: 'div'; accountId: string; taskId: string; slot: number; done: boolean };
+  const undoStackRef = useRef<UndoEntry[]>([]);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const ASC_USAGE: UsageSortKey[] = ['alias', 'provider', 'category'];
+
+  function isTypingTarget(el: EventTarget | null): boolean {
+    if (!(el instanceof HTMLElement)) return false;
+    if (el.isContentEditable) return true;
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true;
+    if (el instanceof HTMLInputElement) {
+      const type = (el.type || 'text').toLowerCase();
+      return ![
+        'button',
+        'checkbox',
+        'radio',
+        'range',
+        'file',
+        'submit',
+        'reset',
+        'color',
+        'hidden',
+      ].includes(type);
+    }
+    return false;
+  }
+
+  function bumpLog() {
+    setLogTick((n) => n + 1);
+  }
+
+  /** Open detail pane only from non-interactive row chrome (not slider/buttons/inputs). */
+  function selectFromRowClick(e: React.MouseEvent, rowId: string) {
+    const el = e.target as HTMLElement | null;
+    if (
+      el?.closest(
+        'button, a, input, textarea, select, label, [data-usage-interactive], [contenteditable="true"]',
+      )
+    ) {
+      return;
+    }
+    setSelectedId(rowId);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -112,13 +170,130 @@ export function UsagePage({ locale }: { locale: Locale }) {
     return [...set].sort().reverse();
   }, [stats, yearMonth]);
 
-  async function setUsed(accountId: string, amount: number) {
-    await api('/api/usage', {
-      method: 'POST',
-      json: { accountId, yearMonth, mode: 'set', amount },
-    });
-    await load();
-  }
+  const setUsed = useCallback(
+    async (accountId: string, amount: number, opts?: { fromUndo?: boolean }) => {
+      if (!opts?.fromUndo) {
+        const prev = itemsRef.current.find((r) => r.account.id === accountId);
+        if (prev) {
+          undoStackRef.current.push({ type: 'used', accountId, used: prev.used });
+        }
+      }
+      await api('/api/usage', {
+        method: 'POST',
+        json: {
+          accountId,
+          yearMonth,
+          mode: 'set',
+          amount,
+          undo: Boolean(opts?.fromUndo),
+        },
+      });
+      bumpLog();
+      await load();
+    },
+    [load, yearMonth],
+  );
+
+  const applyDiv = useCallback(
+    async (
+      accountId: string,
+      taskId: string,
+      slot: number,
+      done: boolean,
+      opts?: { fromUndo?: boolean; rowId?: string },
+    ) => {
+      if (!opts?.fromUndo) {
+        const row = itemsRef.current.find(
+          (r) => r.account.id === accountId || r.id === opts?.rowId,
+        );
+        const task = row?.divTasks?.find((d) => d.id === taskId);
+        const count = row?.divSlots?.[task?.cadence || 'monthly']?.count ?? 1;
+        const prevSlots = divDoneSlots(row?.divDone, taskId, count);
+        undoStackRef.current.push({
+          type: 'div',
+          accountId,
+          taskId,
+          slot,
+          done: Boolean(prevSlots[slot]),
+        });
+      }
+      await api('/api/usage/div', {
+        method: 'POST',
+        json: {
+          accountId,
+          yearMonth,
+          taskId,
+          slot,
+          done,
+          undo: Boolean(opts?.fromUndo),
+        },
+      });
+      bumpLog();
+      const row = itemsRef.current.find((r) => r.account.id === accountId);
+      if (row) {
+        const task = row.divTasks?.find((d) => d.id === taskId);
+        const count = row.divSlots?.[task?.cadence || 'monthly']?.count ?? 1;
+        const nextSlots = divDoneSlots(row.divDone, taskId, count);
+        nextSlots[slot] = done;
+        setItems((prev) =>
+          prev.map((r) =>
+            r.account.id === accountId
+              ? { ...r, divDone: { ...(r.divDone || {}), [taskId]: nextSlots } }
+              : r,
+          ),
+        );
+      } else {
+        await load();
+      }
+    },
+    [load, yearMonth],
+  );
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const isZ = e.key.toLowerCase() === 'z' || e.code === 'KeyZ';
+      if (!(e.ctrlKey || e.metaKey) || !isZ || e.shiftKey || e.altKey) return;
+      if (isTypingTarget(e.target)) return;
+      const snap = undoStackRef.current.pop();
+      if (!snap) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void (async () => {
+        try {
+          if (snap.type === 'used') {
+            await setUsed(snap.accountId, snap.used, { fromUndo: true });
+          } else {
+            await applyDiv(snap.accountId, snap.taskId, snap.slot, snap.done, {
+              fromUndo: true,
+            });
+          }
+          toast.success(t(locale, 'undoUsage'));
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : t(locale, 'fail'));
+        }
+      })();
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [locale, setUsed, applyDiv]);
+
+  useEffect(() => {
+    function onPointerDown(e: PointerEvent) {
+      if (!selectedId) return;
+      const el = e.target as HTMLElement | null;
+      if (!el) return;
+      if (
+        el.closest(
+          '[data-usage-item], [data-usage-detail], [data-usage-keep], [role="dialog"], .fixed.inset-0',
+        )
+      ) {
+        return;
+      }
+      setSelectedId(null);
+    }
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [selectedId]);
 
   async function deleteAccount(accountId: string, name: string) {
     if (!confirm(`${t(locale, 'delete')}「${name}」?`)) return;
@@ -127,10 +302,28 @@ export function UsagePage({ locale }: { locale: Locale }) {
     await load();
   }
 
+  async function toggleDiv(
+    row: UsageItem,
+    taskId: string,
+    slot: number,
+    done: boolean,
+  ) {
+    try {
+      await applyDiv(row.account.id, taskId, slot, done, { rowId: row.id });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t(locale, 'fail'));
+    }
+  }
+
   const visibleItems = useMemo(() => {
     if (!accountFilter) return items;
     return items.filter((r) => r.account.id === accountFilter);
   }, [items, accountFilter]);
+
+  const selectedRow = useMemo(
+    () => visibleItems.find((r) => r.id === selectedId) ?? null,
+    [visibleItems, selectedId],
+  );
 
   const sortedItems = useMemo(() => {
     const list = [...visibleItems];
@@ -166,13 +359,40 @@ export function UsagePage({ locale }: { locale: Locale }) {
     items.find((r) => r.account.id === accountFilter)?.account.alias ||
     accountFilter;
 
+  const showDivCol = useMemo(
+    () => visibleItems.some((r) => (r.divTasks?.length ?? 0) > 0),
+    [visibleItems],
+  );
+
+  function isDivOpen(rowId: string) {
+    return divOpen[rowId] !== false;
+  }
+
+  function toggleDivOpen(rowId: string) {
+    setDivOpen((prev) => ({ ...prev, [rowId]: !(prev[rowId] !== false) }));
+  }
+
+  function setAllDivOpen(open: boolean) {
+    const next: Record<string, boolean> = {};
+    for (const r of visibleItems) {
+      if ((r.divTasks?.length ?? 0) > 0) next[r.id] = open;
+    }
+    setDivOpen(next);
+  }
+
+  const allDivOpen =
+    showDivCol &&
+    visibleItems
+      .filter((r) => (r.divTasks?.length ?? 0) > 0)
+      .every((r) => isDivOpen(r.id));
+
   function changeView(mode: ViewMode) {
     setView(mode);
     localStorage.setItem(VIEW_KEY, mode);
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-2.5 py-1.5 sm:px-4">
+    <div className="px-2.5 py-1.5 sm:px-4">
       <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold tracking-tight">{t(locale, 'usage')}</h1>
@@ -279,6 +499,8 @@ export function UsagePage({ locale }: { locale: Locale }) {
         </div>
       )}
 
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+      <div className="min-w-0 flex-1">
       {loading ? (
         <p className="py-10 text-center text-muted-foreground">{t(locale, 'loading')}</p>
       ) : visibleItems.length === 0 ? (
@@ -308,15 +530,21 @@ export function UsagePage({ locale }: { locale: Locale }) {
                 </h2>
               )}
               {view === 'cards' ? (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {g.items.map((row) => (
                     <UsageCard
                       key={row.id}
                       row={row}
                       locale={locale}
                       groupMode={groupMode}
+                      selected={selectedId === row.id}
+                      onSelect={(e) => selectFromRowClick(e, row.id)}
                       onOpenAccount={() =>
                         navigate(`/accounts?account=${encodeURIComponent(row.account.id)}`)
+                      }
+                      onEdit={() => setEditRow(row)}
+                      onToggleDiv={(taskId, slot, done) =>
+                        void toggleDiv(row, taskId, slot, done)
                       }
                       onSetUsed={(amount) => void setUsed(row.account.id, amount)}
                       onUseUp={() => void setUsed(row.account.id, row.quotaTotal)}
@@ -330,7 +558,7 @@ export function UsagePage({ locale }: { locale: Locale }) {
               ) : (
                 <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
                   <div className="table-scroll">
-                    <table className="w-full min-w-[520px] border-collapse text-xs md:min-w-[640px]">
+                    <table className="w-full border-collapse text-xs">
                       <thead>
                         <tr>
                           <UsageSortTh
@@ -338,6 +566,7 @@ export function UsagePage({ locale }: { locale: Locale }) {
                             active={sort.key === 'alias'}
                             dir={sort.dir}
                             onClick={() => onSortChange('alias')}
+                            className="col-fit"
                           />
                           {groupMode !== 'category' && groupMode !== 'provider' && (
                             <UsageSortTh
@@ -345,7 +574,7 @@ export function UsagePage({ locale }: { locale: Locale }) {
                               active={sort.key === 'category'}
                               dir={sort.dir}
                               onClick={() => onSortChange('category')}
-                              className="hidden sm:table-cell"
+                              className="col-fit hidden sm:table-cell"
                             />
                           )}
                           {groupMode !== 'provider' && (
@@ -354,7 +583,7 @@ export function UsagePage({ locale }: { locale: Locale }) {
                               active={sort.key === 'provider'}
                               dir={sort.dir}
                               onClick={() => onSortChange('provider')}
-                              className="hidden md:table-cell"
+                              className="col-fit hidden max-w-[8rem] md:table-cell"
                             />
                           )}
                           <UsageSortTh
@@ -362,7 +591,30 @@ export function UsagePage({ locale }: { locale: Locale }) {
                             active={sort.key === 'usedPct'}
                             dir={sort.dir}
                             onClick={() => onSortChange('usedPct')}
+                            className="col-expand min-w-[8rem]"
                           />
+                          {showDivCol && (
+                            <th className="table-th col-fit border-b px-1.5 py-1.5 text-left">
+                              <button
+                                type="button"
+                                title={
+                                  allDivOpen
+                                    ? t(locale, 'collapseDivTasks')
+                                    : t(locale, 'expandDivTasks')
+                                }
+                                aria-expanded={allDivOpen}
+                                onClick={() => setAllDivOpen(!allDivOpen)}
+                                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                              >
+                                <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
+                                {allDivOpen ? (
+                                  <ChevronDown className="h-3 w-3" aria-hidden />
+                                ) : (
+                                  <ChevronRight className="h-3 w-3" aria-hidden />
+                                )}
+                              </button>
+                            </th>
+                          )}
                         </tr>
                       </thead>
                       <tbody>
@@ -372,10 +624,19 @@ export function UsagePage({ locale }: { locale: Locale }) {
                             row={row}
                             locale={locale}
                             groupMode={groupMode}
+                            showDivCol={showDivCol}
+                            divExpanded={isDivOpen(row.id)}
+                            onToggleDivExpand={() => toggleDivOpen(row.id)}
+                            selected={selectedId === row.id}
+                            onSelect={(e) => selectFromRowClick(e, row.id)}
                             onOpenAccount={() =>
                               navigate(
                                 `/accounts?account=${encodeURIComponent(row.account.id)}`,
                               )
+                            }
+                            onEdit={() => setEditRow(row)}
+                            onToggleDiv={(taskId, slot, done) =>
+                              void toggleDiv(row, taskId, slot, done)
                             }
                             onSetUsed={(amount) => void setUsed(row.account.id, amount)}
                             onUseUp={() => void setUsed(row.account.id, row.quotaTotal)}
@@ -398,6 +659,42 @@ export function UsagePage({ locale }: { locale: Locale }) {
           })}
         </div>
       )}
+      </div>
+
+      {selectedRow && (
+        <UsageDetailPane
+          row={selectedRow}
+          locale={locale}
+          yearMonth={yearMonth}
+          refreshKey={logTick}
+          onClose={() => setSelectedId(null)}
+          onChanged={() => {
+            bumpLog();
+            undoStackRef.current = [];
+            void load();
+          }}
+        />
+      )}
+      </div>
+
+      <UsageEditDialog
+        open={Boolean(editRow)}
+        row={editRow}
+        locale={locale}
+        yearMonth={yearMonth}
+        onClose={() => setEditRow(null)}
+        onSaved={() => {
+          if (editRow) {
+            undoStackRef.current.push({
+              type: 'used',
+              accountId: editRow.account.id,
+              used: editRow.used,
+            });
+          }
+          bumpLog();
+          void load();
+        }}
+      />
 
       <ImportModal
         open={importOpen}
@@ -414,7 +711,11 @@ function UsageCard({
   row,
   locale,
   groupMode = 'none',
+  selected = false,
+  onSelect,
   onOpenAccount,
+  onEdit,
+  onToggleDiv,
   onSetUsed,
   onUseUp,
   onReset,
@@ -423,13 +724,18 @@ function UsageCard({
   row: UsageItem;
   locale: Locale;
   groupMode?: GroupMode;
+  selected?: boolean;
+  onSelect: (e: React.MouseEvent) => void;
   onOpenAccount: () => void;
+  onEdit: () => void;
+  onToggleDiv: (taskId: string, slot: number, done: boolean) => void;
   onSetUsed: (amount: number) => void;
   onUseUp: () => void;
   onReset: () => void;
   onDelete: () => void;
 }) {
   const items: ContextMenuItem[] = [
+    { type: 'item', label: t(locale, 'editUsage'), onSelect: onEdit },
     { type: 'item', label: t(locale, 'navAccounts'), onSelect: onOpenAccount },
     { type: 'sep' },
     { type: 'item', label: t(locale, 'markUseUp'), onSelect: onUseUp },
@@ -444,8 +750,14 @@ function UsageCard({
   return (
     <>
       <article
-        className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-sm"
+        data-usage-item=""
+        className={cn(
+          'flex flex-col gap-2 rounded-xl border bg-card p-3 shadow-sm transition',
+          selected ? 'border-primary ring-1 ring-primary/40' : 'border-border',
+        )}
+        onClick={onSelect}
         onContextMenu={onContextMenu}
+        onDoubleClick={onEdit}
       >
         <header className="flex items-start gap-2">
           <img
@@ -459,8 +771,10 @@ function UsageCard({
               <button
                 type="button"
                 className="truncate text-left text-sm font-semibold hover:underline"
-                title={showLoginTip ? a.login! : undefined}
-                onClick={onOpenAccount}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenAccount();
+                }}
               >
                 {a.alias}
               </button>
@@ -475,6 +789,9 @@ function UsageCard({
                 </button>
               )}
             </div>
+            {showLoginTip && (
+              <p className="truncate text-[11px] text-muted-foreground">{a.login}</p>
+            )}
             {groupMode !== 'provider' && (
               <p
                 className="mt-0.5 inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-size-meta"
@@ -501,13 +818,50 @@ function UsageCard({
             )}
           </div>
         </header>
-        <UsageSlider
-          used={row.used}
-          quota={row.quotaTotal}
-          color={progressFillColor(a.category, a.categoryColor, a.categoryColorDerived)}
-          onCommit={onSetUsed}
-        />
+        <div className="flex w-full flex-col gap-1">
+          <UsageSlider
+            used={row.used}
+            quota={row.quotaTotal}
+            color={progressFillColor(a.category, a.categoryColor, a.categoryColorDerived)}
+            onCommit={onSetUsed}
+          />
+          <DivTaskToggles row={row} locale={locale} onToggle={onToggleDiv} />
+        </div>
         <QuotaConsumedLines row={row} />
+        {(a.startYearMonth || a.currentPeriod != null || a.expiresDate) && (
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-size-caption text-muted-foreground">
+            <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
+              {a.startYearMonth ? (
+                <span
+                  className="inline-flex items-center gap-1"
+                  title={t(locale, 'startYearMonth')}
+                >
+                  <Calendar className="h-3 w-3 opacity-70" aria-hidden />
+                  {a.startYearMonth}
+                </span>
+              ) : null}
+              {a.currentPeriod != null ? (
+                <span
+                  className="inline-flex items-center gap-1"
+                  title={t(locale, 'currentPeriod')}
+                >
+                  <Layers className="h-3 w-3 opacity-70" aria-hidden />
+                  {a.currentPeriod}
+                  {a.totalPeriods != null ? `/${a.totalPeriods}` : ''}
+                </span>
+              ) : null}
+            </span>
+            {a.expiresDate ? (
+              <span
+                className="inline-flex items-center gap-1 tabular-nums"
+                title={t(locale, 'expiresAt')}
+              >
+                <CalendarClock className="h-3 w-3 opacity-70" aria-hidden />
+                {a.expiresDate}
+              </span>
+            ) : null}
+          </div>
+        )}
       </article>
       {menu}
     </>
@@ -518,7 +872,14 @@ function UsageRow({
   row,
   locale,
   groupMode = 'none',
+  showDivCol = false,
+  divExpanded = true,
+  onToggleDivExpand,
+  selected = false,
+  onSelect,
   onOpenAccount,
+  onEdit,
+  onToggleDiv,
   onSetUsed,
   onUseUp,
   onReset,
@@ -527,13 +888,21 @@ function UsageRow({
   row: UsageItem;
   locale: Locale;
   groupMode?: GroupMode;
+  showDivCol?: boolean;
+  divExpanded?: boolean;
+  onToggleDivExpand?: () => void;
+  selected?: boolean;
+  onSelect: (e: React.MouseEvent) => void;
   onOpenAccount: () => void;
+  onEdit: () => void;
+  onToggleDiv: (taskId: string, slot: number, done: boolean) => void;
   onSetUsed: (amount: number) => void;
   onUseUp: () => void;
   onReset: () => void;
   onDelete: () => void;
 }) {
   const items: ContextMenuItem[] = [
+    { type: 'item', label: t(locale, 'editUsage'), onSelect: onEdit },
     { type: 'item', label: t(locale, 'navAccounts'), onSelect: onOpenAccount },
     { type: 'sep' },
     { type: 'item', label: t(locale, 'markUseUp'), onSelect: onUseUp },
@@ -544,11 +913,28 @@ function UsageRow({
   const { onContextMenu, menu } = useRowContextMenu(items);
   const a = row.account;
   const showLoginTip = Boolean(a.alias && a.login && a.alias !== a.login);
+  const tasks = row.divTasks || [];
+  const hasDivs = showDivCol && tasks.length > 0;
+  const showCat = groupMode !== 'category' && groupMode !== 'provider';
+  const showProv = groupMode !== 'provider';
+  const divRows = hasDivs && divExpanded ? tasks : [];
 
   return (
     <>
-      <tr className="table-row border-b border-border/70" onContextMenu={onContextMenu}>
-        <td className="px-2.5 py-1.5">
+      <tr
+        data-usage-item=""
+        className={cn(
+          'table-row',
+          selected && 'bg-primary/5',
+          divRows.length > 0
+            ? 'border-b border-border/25'
+            : 'border-b border-border/70',
+        )}
+        onClick={onSelect}
+        onContextMenu={onContextMenu}
+        onDoubleClick={onEdit}
+      >
+        <td className="col-fit px-2.5 py-1.5">
           <div className="flex items-center gap-2">
             <img
               src={a.avatarIconUrl || a.avatarUrl || a.gravatarUrl || ''}
@@ -556,37 +942,44 @@ function UsageRow({
               className="h-7 w-7 shrink-0 rounded-md object-cover ring-1 ring-border/60"
               referrerPolicy="no-referrer"
             />
-            <div className="flex min-w-0 items-center gap-0.5">
-              <button
-                type="button"
-                className="truncate font-medium hover:underline"
-                title={showLoginTip ? a.login! : undefined}
-                onClick={onOpenAccount}
-              >
-                {a.alias || '—'}
-              </button>
-              {a.login && (
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex min-w-0 items-center gap-0.5">
                 <button
                   type="button"
-                  title={a.login}
-                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={() => void copyLogin(locale, a.id, a.login)}
+                  className="truncate font-medium hover:underline"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenAccount();
+                  }}
                 >
-                  <Copy className="h-3 w-3" />
+                  {a.alias || '—'}
                 </button>
+                {a.login && (
+                  <button
+                    type="button"
+                    title={a.login}
+                    className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    onClick={() => void copyLogin(locale, a.id, a.login)}
+                  >
+                    <Copy className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+              {showLoginTip && (
+                <span className="truncate text-[10px] text-muted-foreground">{a.login}</span>
               )}
             </div>
           </div>
         </td>
-        {groupMode !== 'category' && groupMode !== 'provider' && (
-          <td className="hidden px-2.5 py-1.5 text-muted-foreground sm:table-cell">
+        {showCat && (
+          <td className="col-fit hidden px-2.5 py-1.5 text-muted-foreground sm:table-cell">
             {a.category || '—'}
           </td>
         )}
-        {groupMode !== 'provider' && (
-          <td className="hidden px-2.5 py-1.5 md:table-cell">
+        {showProv && (
+          <td className="col-fit hidden max-w-[8rem] px-2.5 py-1.5 md:table-cell">
             <span
-              className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5"
+              className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md px-1.5 py-0.5"
               style={{
                 background: resolveProviderBg(
                   a.provider,
@@ -601,11 +994,11 @@ function UsageRow({
                 iconUrl={a.providerIconUrl}
                 size={16}
               />
-              <span>{a.provider || '—'}</span>
+              <span className="truncate">{a.provider || '—'}</span>
             </span>
           </td>
         )}
-        <td className="px-2.5 py-1.5">
+        <td className="col-expand px-2.5 py-1.5">
           <UsageSlider
             used={row.used}
             quota={row.quotaTotal}
@@ -614,7 +1007,92 @@ function UsageRow({
           />
           <QuotaConsumedLines row={row} />
         </td>
+        {showDivCol && (
+          <td className="col-fit px-1.5 py-1.5 align-middle">
+            {hasDivs ? (
+              <button
+                type="button"
+                title={
+                  divExpanded
+                    ? t(locale, 'collapseDivTasks')
+                    : t(locale, 'expandDivTasks')
+                }
+                aria-expanded={divExpanded}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleDivExpand?.();
+                }}
+                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" aria-hidden />
+                {divExpanded ? (
+                  <ChevronDown className="h-3 w-3" aria-hidden />
+                ) : (
+                  <ChevronRight className="h-3 w-3" aria-hidden />
+                )}
+              </button>
+            ) : (
+              <span className="inline-flex px-1 text-muted-foreground/40" aria-hidden>
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </span>
+            )}
+          </td>
+        )}
       </tr>
+      {divRows.map((task, idx) => {
+        const slotInfo = row.divSlots?.[task.cadence] ?? {
+          count: task.cadence === 'weekly' ? 4 : 1,
+          active: null,
+        };
+        const slots = divDoneSlots(row.divDone, task.id, slotInfo.count);
+        const last = idx === divRows.length - 1;
+        return (
+          <tr
+            key={`${row.id}-div-${task.id}`}
+            data-usage-item=""
+            className={cn(
+              'table-row bg-muted/15',
+              selected && 'bg-primary/5',
+              last ? 'border-b border-border/70' : 'border-b border-border/20',
+            )}
+            onClick={onSelect}
+          >
+            <td className="col-fit px-2.5 py-1" aria-hidden />
+            {showCat && (
+              <td
+                className="col-fit hidden px-2.5 py-1 sm:table-cell"
+                aria-hidden
+              />
+            )}
+            {showProv && (
+              <td
+                className="col-fit hidden max-w-[8rem] px-2.5 py-1 md:table-cell"
+                aria-hidden
+              />
+            )}
+            <td className="col-expand px-2.5 py-1">
+              <div
+                data-usage-interactive=""
+                className="flex min-w-0 items-center gap-1.5 text-[11px]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="shrink-0 font-medium text-muted-foreground">
+                  {task.name}:
+                </span>
+                <DivSlotButtons
+                  locale={locale}
+                  taskName={task.name}
+                  icon={task.icon}
+                  slots={slots}
+                  active={slotInfo.active}
+                  onToggle={(slot, done) => onToggleDiv(task.id, slot, done)}
+                />
+              </div>
+            </td>
+            {showDivCol && <td className="col-fit px-1.5 py-1" aria-hidden />}
+          </tr>
+        );
+      })}
       {menu}
     </>
   );
@@ -670,21 +1148,123 @@ function UsageSortTh({
 
 function QuotaConsumedLines({ row }: { row: UsageItem }) {
   const defs = normalizeQuotaDefs(row.quotaDefs);
-  const slots = activeQuotaSlots(defs);
-  if (slots.length === 0 || !row.quotas) return null;
+  const slots = visibleUsageQuotaSlots({
+    capacity: row.capacity,
+    quotas: row.quotas,
+  });
+  if (slots.length === 0) return null;
   return (
     <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
       {slots.map((n) => {
-        const def = defs[n - 1]!;
+        const def = defs[n - 1];
         const k = quotaKey(n);
         const used = row.quotas?.[k] ?? 0;
         const cap = row.capacity?.[k];
+        const label = def?.name || k;
         return (
           <span key={k}>
-            {def.name}: {used}
+            {label}: {used}
             {cap != null ? ` / ${cap}` : ''}
-            {def.unit ? ` ${def.unit}` : ''}
+            {def?.unit ? ` ${def.unit}` : ''}
           </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function DivSlotButtons({
+  locale,
+  taskName,
+  icon,
+  slots,
+  active,
+  onToggle,
+}: {
+  locale: Locale;
+  taskName: string;
+  icon: string;
+  slots: boolean[];
+  active: number | null;
+  onToggle: (slot: number, done: boolean) => void;
+}) {
+  return (
+    <span className="flex flex-wrap items-center gap-0.5">
+      {slots.map((done, slot) => {
+        const isActive = active === slot;
+        return (
+          <button
+            key={slot}
+            type="button"
+            title={
+              isActive
+                ? `${taskName} · ${slot + 1}/${slots.length}`
+                : `${taskName} · ${slot + 1}/${slots.length} (${t(locale, 'divToggleNeedCtrl')})`
+            }
+            aria-pressed={done}
+            aria-current={isActive ? 'true' : undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!isActive && !(e.ctrlKey || e.metaKey)) {
+                toast.message(t(locale, 'divToggleNeedCtrl'));
+                return;
+              }
+              onToggle(slot, !done);
+            }}
+            className={cn(
+              'inline-flex h-5 min-w-5 items-center justify-center rounded px-0.5 text-[12px] transition',
+              done
+                ? 'text-primary'
+                : 'text-muted-foreground/40 hover:text-muted-foreground',
+              isActive &&
+                'underline decoration-2 underline-offset-[5px] decoration-foreground/70',
+              !isActive && 'opacity-80',
+            )}
+          >
+            <i className={faIconClass(icon)} aria-hidden />
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+function DivTaskToggles({
+  row,
+  locale,
+  onToggle,
+}: {
+  row: UsageItem;
+  locale: Locale;
+  onToggle: (taskId: string, slot: number, done: boolean) => void;
+}) {
+  const tasks = row.divTasks || [];
+  if (tasks.length === 0) return null;
+  return (
+    <div className="flex w-full flex-col gap-0.5">
+      {tasks.map((task) => {
+        const slotInfo = row.divSlots?.[task.cadence] ?? {
+          count: task.cadence === 'weekly' ? 4 : 1,
+          active: null,
+        };
+        const slots = divDoneSlots(row.divDone, task.id, slotInfo.count);
+        return (
+          <div
+            key={task.id}
+            className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 text-[11px]"
+          >
+            <span className="truncate pt-0.5 font-medium text-muted-foreground">
+              {task.name}:
+            </span>
+            <DivSlotButtons
+              locale={locale}
+              taskName={task.name}
+              icon={task.icon}
+              slots={slots}
+              active={slotInfo.active}
+              onToggle={(slot, done) => onToggle(task.id, slot, done)}
+            />
+          </div>
         );
       })}
     </div>

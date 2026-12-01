@@ -21,6 +21,8 @@ import {
   quotaKey,
   type QuotaKey,
 } from '../lib/quotas';
+import { parseDivTasks, type DivTask } from '../lib/divTasks';
+import { DivTasksEditor } from './DivTasksEditor';
 import { useEscClose } from '../hooks/useEscClose';
 
 type FormState = {
@@ -41,6 +43,9 @@ type FormState = {
   quotaTotal: number;
   quotas: Record<QuotaKey, string>;
   notes: string;
+  /** When false, account inherits subscription div tasks. */
+  divOverride: boolean;
+  divTasks: DivTask[];
 };
 
 function emptyQuotaStrings(): Record<QuotaKey, string> {
@@ -66,6 +71,8 @@ const empty: FormState = {
   quotaTotal: 100,
   quotas: emptyQuotaStrings(),
   notes: '',
+  divOverride: false,
+  divTasks: [],
 };
 
 export function AccountModal({
@@ -92,6 +99,7 @@ export function AccountModal({
   const [form, setForm] = useState<FormState>(empty);
   const [saving, setSaving] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [tab, setTab] = useState<'account' | 'billing' | 'quotas' | 'tasks'>('account');
   const [liveAccount, setLiveAccount] = useState<Account | null>(account);
   const fileRef = useRef<HTMLInputElement>(null);
   const editing = Boolean(account);
@@ -109,6 +117,7 @@ export function AccountModal({
     hydratedKey.current = key;
 
     setLiveAccount(account);
+    setTab('account');
     if (account) {
       setForm({
         alias: account.alias || '',
@@ -136,6 +145,11 @@ export function AccountModal({
           return q;
         })(),
         notes: account.notes || '',
+        divOverride: account.divTasksInherited === false,
+        divTasks:
+          account.divTasksInherited === false
+            ? parseDivTasks(account.divTasks)
+            : [],
       });
     } else {
       const firstCat = categories[0]?.id || '';
@@ -153,6 +167,8 @@ export function AccountModal({
         autoRenew: true,
         quotaTotal: 100,
         quotas: emptyQuotaStrings(),
+        divOverride: false,
+        divTasks: [],
       });
     }
   }, [open, account, categories, providers, userTimezone]);
@@ -280,6 +296,10 @@ export function AccountModal({
           }),
         ),
         notes: form.notes || null,
+        // null → inherit subscription; array → account override
+        divTasks: form.divOverride
+          ? form.divTasks.filter((d) => d.name.trim())
+          : null,
       };
       // Password / API key: blank means keep existing when editing
       if (!editing || form.password) payload.password = form.password || null;
@@ -384,285 +404,346 @@ export function AccountModal({
           </button>
         </header>
 
-        <div className="panel-scroll space-y-2 px-3 py-3">
-          {editing && liveAccount && (
-            <div className="flex items-center gap-3 pb-1">
-              <button
-                type="button"
-                className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-border bg-muted"
-                onClick={() => fileRef.current?.click()}
-                disabled={avatarBusy}
-                title={t(locale, 'changeAvatar')}
-              >
-                {avatarSrc ? (
-                  <img
-                    src={avatarSrc}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <span className="flex h-full w-full items-center justify-center text-sm font-semibold text-muted-foreground">
-                    {(liveAccount.displayName || '?').slice(0, 1).toUpperCase()}
-                  </span>
-                )}
-                <span className="absolute inset-x-0 bottom-0 flex items-center justify-center bg-black/45 py-0.5 text-[9px] text-white">
-                  <Camera className="h-2.5 w-2.5" />
-                </span>
-              </button>
-              <div className="min-w-0 space-y-1">
-                <p className="text-size-caption text-muted-foreground">{t(locale, 'avatarHint')}</p>
-                <div className="flex flex-wrap gap-1.5">
+        <div className="flex gap-1 border-b border-border px-3 pt-2">
+          {(
+            [
+              ['account', 'tabAccount'],
+              ['billing', 'tabBilling'],
+              ['quotas', 'tabQuotas'],
+              ['tasks', 'tabTasks'],
+            ] as const
+          ).map(([id, key]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`rounded-t-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                tab === id
+                  ? 'bg-muted text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {t(locale, key)}
+            </button>
+          ))}
+        </div>
+
+        <div className="panel-scroll min-h-[22rem] space-y-2 px-3 py-3 sm:min-h-[26rem]">
+          {tab === 'account' && (
+            <>
+              {editing && liveAccount && (
+                <div className="flex items-center gap-3 pb-1">
                   <button
                     type="button"
-                    className="btn-outline px-2 py-1 text-[11px]"
-                    disabled={avatarBusy}
+                    className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-border bg-muted"
                     onClick={() => fileRef.current?.click()}
+                    disabled={avatarBusy}
+                    title={t(locale, 'changeAvatar')}
                   >
-                    {hasCustomAvatar ? t(locale, 'changeAvatar') : t(locale, 'uploadAvatar')}
+                    {avatarSrc ? (
+                      <img
+                        src={avatarSrc}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center text-sm font-semibold text-muted-foreground">
+                        {(liveAccount.displayName || '?').slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center bg-black/45 py-0.5 text-[9px] text-white">
+                      <Camera className="h-2.5 w-2.5" />
+                    </span>
                   </button>
-                  {hasCustomAvatar && (
-                    <button
-                      type="button"
-                      className="btn-ghost gap-1 px-1.5 py-1 text-[11px] text-red-600"
-                      disabled={avatarBusy}
-                      onClick={() => void removeAvatar()}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      {t(locale, 'removeAvatar')}
-                    </button>
-                  )}
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-size-caption text-muted-foreground">
+                      {t(locale, 'avatarHint')}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        className="btn-outline px-2 py-1 text-[11px]"
+                        disabled={avatarBusy}
+                        onClick={() => fileRef.current?.click()}
+                      >
+                        {hasCustomAvatar ? t(locale, 'changeAvatar') : t(locale, 'uploadAvatar')}
+                      </button>
+                      {hasCustomAvatar && (
+                        <button
+                          type="button"
+                          className="btn-ghost gap-1 px-1.5 py-1 text-[11px] text-red-600"
+                          disabled={avatarBusy}
+                          onClick={() => void removeAvatar()}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          {t(locale, 'removeAvatar')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="hidden"
+                    onChange={(e) => void onAvatarFile(e.target.files?.[0] ?? null)}
+                  />
                 </div>
+              )}
+
+              <Field label={t(locale, 'alias')} hint={t(locale, 'nameOptional')}>
+                <input
+                  className="input"
+                  value={form.alias}
+                  onChange={(e) => set('alias', e.target.value)}
+                  placeholder={form.login || undefined}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t(locale, 'category')}>
+                  <select
+                    className="input"
+                    value={form.categoryId}
+                    onChange={(e) => set('categoryId', e.target.value)}
+                  >
+                    <option value="">{t(locale, 'select')}</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t(locale, 'provider')}>
+                  <select
+                    className="input"
+                    value={form.providerId}
+                    onChange={(e) => set('providerId', e.target.value)}
+                  >
+                    <option value="">{t(locale, 'select')}</option>
+                    {filteredProviders.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               </div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                className="hidden"
-                onChange={(e) => void onAvatarFile(e.target.files?.[0] ?? null)}
-              />
-            </div>
+              <Field label={t(locale, 'subscriptionType')}>
+                <select
+                  className="input"
+                  value={form.subscriptionTypeId}
+                  onChange={(e) => set('subscriptionTypeId', e.target.value)}
+                >
+                  <option value="">{t(locale, 'select')}</option>
+                  {filteredSubscriptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.archived ? `${s.label} (${t(locale, 'retired')})` : s.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t(locale, 'loginAccount')}>
+                <input
+                  className="input font-mono"
+                  value={form.login}
+                  onChange={(e) => set('login', e.target.value)}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field label={`${t(locale, 'password')}${secretKeep}`}>
+                <input
+                  type="password"
+                  className="input font-mono"
+                  value={form.password}
+                  onChange={(e) => set('password', e.target.value)}
+                  autoComplete="new-password"
+                />
+              </Field>
+              <Field label={`${t(locale, 'apiKey')}${secretKeep}`}>
+                <input
+                  className="input font-mono"
+                  value={form.apiKey}
+                  onChange={(e) => set('apiKey', e.target.value)}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field label={t(locale, 'notes')}>
+                <textarea
+                  className="input min-h-[72px] resize-y"
+                  value={form.notes}
+                  onChange={(e) => set('notes', e.target.value)}
+                />
+              </Field>
+            </>
           )}
 
-          <Field label={t(locale, 'alias')} hint={t(locale, 'nameOptional')}>
-            <input
-              className="input"
-              value={form.alias}
-              onChange={(e) => set('alias', e.target.value)}
-              placeholder={form.login || undefined}
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t(locale, 'category')}>
-              <select
-                className="input"
-                value={form.categoryId}
-                onChange={(e) => set('categoryId', e.target.value)}
-              >
-                <option value="">{t(locale, 'select')}</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label={t(locale, 'provider')}>
-              <select
-                className="input"
-                value={form.providerId}
-                onChange={(e) => set('providerId', e.target.value)}
-              >
-                <option value="">{t(locale, 'select')}</option>
-                {filteredProviders.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <Field label={t(locale, 'subscriptionType')}>
-            <select
-              className="input"
-              value={form.subscriptionTypeId}
-              onChange={(e) => set('subscriptionTypeId', e.target.value)}
-            >
-              <option value="">{t(locale, 'select')}</option>
-              {filteredSubscriptions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.archived ? `${s.label} (${t(locale, 'retired')})` : s.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t(locale, 'loginAccount')}>
-            <input
-              className="input font-mono"
-              value={form.login}
-              onChange={(e) => set('login', e.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-          <Field label={`${t(locale, 'password')}${secretKeep}`}>
-            <input
-              type="password"
-              className="input font-mono"
-              value={form.password}
-              onChange={(e) => set('password', e.target.value)}
-              autoComplete="new-password"
-            />
-          </Field>
-          <Field label={`${t(locale, 'apiKey')}${secretKeep}`}>
-            <input
-              className="input font-mono"
-              value={form.apiKey}
-              onChange={(e) => set('apiKey', e.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={`${t(locale, 'billDay')} (1-31)`}>
-              <input
-                type="number"
-                min={1}
-                max={31}
-                className="input"
-                value={form.billDay}
-                onChange={(e) => set('billDay', Number(e.target.value))}
-              />
-            </Field>
-            <Field label={`${t(locale, 'resetTime')} (24h)`}>
-              <input
-                type="time"
-                className="input"
-                step={60}
-                lang="en-GB"
-                value={form.billTime}
-                onChange={(e) => set('billTime', e.target.value || '00:00')}
-              />
-            </Field>
-          </div>
-          <Field
-            label={t(locale, 'timezone')}
-            hint={`${t(locale, 'timezoneInherit')}: ${userTimezone}`}
-          >
-            <select
-              className="input"
-              value={form.timezone}
-              onChange={(e) => set('timezone', e.target.value)}
-            >
-              <option value="">{t(locale, 'timezoneInherit')}</option>
-              {form.timezone && !TIMEZONES.includes(form.timezone) ? (
-                <option value={form.timezone}>{form.timezone}</option>
-              ) : null}
-              {TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t(locale, 'startYearMonth')} hint={t(locale, 'startYearMonthHint')}>
-              <input
-                type="month"
-                className="input"
-                value={form.startYearMonth}
-                onChange={(e) => set('startYearMonth', e.target.value)}
-              />
-            </Field>
-            <Field label={t(locale, 'currentPeriod')}>
-              <input
-                type="number"
-                min={1}
-                max={Math.max(1, subPreview.totalPeriods)}
-                className="input"
-                value={form.currentPeriod}
-                onChange={(e) =>
-                  set(
-                    'currentPeriod',
-                    Math.min(
-                      Math.max(1, subPreview.totalPeriods),
-                      Math.max(1, Number(e.target.value) || 1),
-                    ),
-                  )
-                }
-              />
-            </Field>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t(locale, 'totalPeriods')}>
-              <input
-                className="input bg-muted"
-                readOnly
-                value={String(subPreview.totalPeriods)}
-              />
-            </Field>
-            <Field label={t(locale, 'expiresAt')}>
-              <input
-                className="input bg-muted"
-                readOnly
-                value={subPreview.expiresYearMonth || '—'}
-              />
-            </Field>
-          </div>
-          <Field label={t(locale, 'autoRenew')}>
-            <label className="flex h-9 items-center gap-2 rounded-lg border border-border px-3">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-primary"
-                checked={form.autoRenew}
-                onChange={(e) => set('autoRenew', e.target.checked)}
-              />
-              <span className="text-sm">{t(locale, 'autoRenewOn')}</span>
-            </label>
-          </Field>
-          <Field label={t(locale, 'quotaTotal')}>
-            <input
-              type="number"
-              min={0}
-              step="any"
-              className="input"
-              value={form.quotaTotal}
-              onChange={(e) => set('quotaTotal', Number(e.target.value))}
-            />
-          </Field>
-          {activeSlots.length > 0 && (
-            <div className="space-y-2 rounded-xl border border-border p-2.5">
-              <p className="text-size-meta font-medium text-muted-foreground">
-                {t(locale, 'quotaCapacity')}
-              </p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {activeSlots.map((n) => {
-                  const def = providerQuotaDefs[n - 1]!;
-                  const k = quotaKey(n);
-                  return (
-                    <Field
-                      key={k}
-                      label={`${def.name}${def.unit ? ` (${def.unit})` : ''}`}
-                    >
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
-                        className="input"
-                        value={form.quotas[k]}
-                        onChange={(e) => setQuota(k, e.target.value)}
-                      />
-                    </Field>
-                  );
-                })}
+          {tab === 'billing' && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={`${t(locale, 'billDay')} (1-31)`}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    className="input"
+                    value={form.billDay}
+                    onChange={(e) => set('billDay', Number(e.target.value))}
+                  />
+                </Field>
+                <Field label={`${t(locale, 'resetTime')} (24h)`}>
+                  <input
+                    type="time"
+                    className="input"
+                    step={60}
+                    lang="en-GB"
+                    value={form.billTime}
+                    onChange={(e) => set('billTime', e.target.value || '00:00')}
+                  />
+                </Field>
               </div>
-            </div>
+              <Field
+                label={t(locale, 'timezone')}
+                hint={`${t(locale, 'timezoneInherit')}: ${userTimezone}`}
+              >
+                <select
+                  className="input"
+                  value={form.timezone}
+                  onChange={(e) => set('timezone', e.target.value)}
+                >
+                  <option value="">{t(locale, 'timezoneInherit')}</option>
+                  {form.timezone && !TIMEZONES.includes(form.timezone) ? (
+                    <option value={form.timezone}>{form.timezone}</option>
+                  ) : null}
+                  {TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {tz}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t(locale, 'startYearMonth')} hint={t(locale, 'startYearMonthHint')}>
+                  <input
+                    type="month"
+                    className="input"
+                    value={form.startYearMonth}
+                    onChange={(e) => set('startYearMonth', e.target.value)}
+                  />
+                </Field>
+                <Field label={t(locale, 'currentPeriod')}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={Math.max(1, subPreview.totalPeriods)}
+                    className="input"
+                    value={form.currentPeriod}
+                    onChange={(e) =>
+                      set(
+                        'currentPeriod',
+                        Math.min(
+                          Math.max(1, subPreview.totalPeriods),
+                          Math.max(1, Number(e.target.value) || 1),
+                        ),
+                      )
+                    }
+                  />
+                </Field>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t(locale, 'totalPeriods')}>
+                  <input
+                    className="input bg-muted"
+                    readOnly
+                    value={String(subPreview.totalPeriods)}
+                  />
+                </Field>
+                <Field label={t(locale, 'expiresAt')}>
+                  <input
+                    className="input bg-muted"
+                    readOnly
+                    value={subPreview.expiresYearMonth || '—'}
+                  />
+                </Field>
+              </div>
+              <Field label={t(locale, 'autoRenew')}>
+                <label className="flex h-9 items-center gap-2 rounded-lg border border-border px-3">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-primary"
+                    checked={form.autoRenew}
+                    onChange={(e) => set('autoRenew', e.target.checked)}
+                  />
+                  <span className="text-sm">{t(locale, 'autoRenewOn')}</span>
+                </label>
+              </Field>
+            </>
           )}
-          <Field label={t(locale, 'notes')}>
-            <textarea
-              className="input min-h-[72px] resize-y"
-              value={form.notes}
-              onChange={(e) => set('notes', e.target.value)}
+
+          {tab === 'quotas' && (
+            <>
+              <Field label={t(locale, 'quotaTotal')}>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="input"
+                  value={form.quotaTotal}
+                  onChange={(e) => set('quotaTotal', Number(e.target.value))}
+                />
+              </Field>
+              {activeSlots.length > 0 ? (
+                <div className="space-y-2 rounded-xl border border-border p-2.5">
+                  <p className="text-size-meta font-medium text-muted-foreground">
+                    {t(locale, 'quotaCapacity')}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {activeSlots.map((n) => {
+                      const def = providerQuotaDefs[n - 1]!;
+                      const k = quotaKey(n);
+                      return (
+                        <Field
+                          key={k}
+                          label={`${def.name}${def.unit ? ` (${def.unit})` : ''}`}
+                        >
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            className="input"
+                            value={form.quotas[k]}
+                            onChange={(e) => setQuota(k, e.target.value)}
+                          />
+                        </Field>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <p className="py-6 text-center text-sm text-muted-foreground">—</p>
+              )}
+            </>
+          )}
+
+          {tab === 'tasks' && (
+            <DivTasksEditor
+              locale={locale}
+              override={form.divOverride}
+              tasks={form.divTasks}
+              inherited={
+                selectedProvider?.divTasks ?? account?.providerDivTasks ?? []
+              }
+              onOverrideChange={(override, seed) =>
+                setForm((f) => ({
+                  ...f,
+                  divOverride: override,
+                  divTasks: override ? seed : [],
+                }))
+              }
+              onChange={(tasks) => setForm((f) => ({ ...f, divTasks: tasks }))}
             />
-          </Field>
+          )}
         </div>
 
         <footer className="flex items-center gap-2 border-t border-border px-4 py-3">

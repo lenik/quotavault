@@ -110,7 +110,7 @@ export function AccountsPage({
   }, [accounts, providerFilter, categoryFilter]);
 
   return (
-    <div className="mx-auto max-w-6xl px-2.5 py-1.5 sm:px-4">
+    <div className="px-2.5 py-1.5 sm:px-4">
       <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold tracking-tight">{t(locale, 'navAccounts')}</h1>

@@ -145,7 +145,12 @@ function IconMenu({
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<{
+    top: number | null;
+    bottom: number | null;
+    left: number;
+    maxHeight: number;
+  } | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -166,9 +171,11 @@ function IconMenu({
     let left = rect.left;
     if (left + width > window.innerWidth - pad) left = window.innerWidth - width - pad;
     if (left < pad) left = pad;
-    const top = preferUp ? rect.top - pad : rect.bottom + pad;
+    // Anchor to the trigger edge so short menus stay next to the cursor
+    // (avoid placing top at maxHeight above the button when opening upward).
     setPos({
-      top: preferUp ? Math.max(pad, top - maxHeight) : top,
+      top: preferUp ? null : rect.bottom + pad,
+      bottom: preferUp ? window.innerHeight - rect.top + pad : null,
       left,
       maxHeight,
     });
@@ -205,7 +212,7 @@ function IconMenu({
           else setOpen(true);
         }}
         className={cn(
-          'inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition',
+          'inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition',
           'hover:bg-muted hover:text-foreground',
           open && 'bg-muted text-foreground',
         )}
@@ -221,7 +228,12 @@ function IconMenu({
               'fixed z-[200] rounded-xl border border-border bg-popover p-1 shadow-xl',
               wide ? 'w-56' : 'w-36',
             )}
-            style={{ top: pos.top, left: pos.left, maxHeight: pos.maxHeight }}
+            style={{
+              top: pos.top ?? undefined,
+              bottom: pos.bottom ?? undefined,
+              left: pos.left,
+              maxHeight: pos.maxHeight,
+            }}
             onClick={() => close()}
           >
             <div className="h-full overflow-y-auto" style={{ maxHeight: pos.maxHeight - 8 }}>

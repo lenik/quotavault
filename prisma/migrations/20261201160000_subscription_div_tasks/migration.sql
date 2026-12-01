@@ -1,0 +1,2 @@
+-- superseded: div tasks belong on Provider (see 20261201162000_provider_div_tasks)
+-- kept for migrate history; column moved in the later migration.

@@ -202,7 +202,7 @@ export function DictsPage({ locale }: { locale: Locale }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-3 py-3 sm:px-4">
+    <div className="px-3 py-3 sm:px-4">
       <header className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-base font-semibold tracking-tight">{t(locale, 'dictionaries')}</h1>

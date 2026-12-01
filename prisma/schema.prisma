@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // Host (openssl 1.1) + debian:bookworm-slim runtime (openssl 3)
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {
@@ -63,7 +65,7 @@ model AuthSession {
   @@index([expiresAt])
 }
 
-/// Per-user category dictionary. Color used for progress bars.
+/// System-wide category dictionary (shared by all users). Color used for progress bars.
 model Category {
   id Int @id @default(autoincrement())
 
@@ -89,7 +91,7 @@ model Category {
   @@index([userId])
 }
 
-/// Provider under a category. Color used for account card background.
+/// System-wide provider under a category. Color used for account card background.
 model Provider {
   id Int @id @default(autoincrement())
 
@@ -106,6 +108,8 @@ model Provider {
   icon      String?
   /// JSON array length 10: [{name, unit}|null, ...] — labels for quota1..quota10
   quotaDefs String?
+  /// JSON: [{ id, name, cadence: daily|weekly|monthly }] — default div tasks for accounts
+  divTasks String?
   sortOrder Int     @default(0)
   archived  Boolean @default(false)
 
@@ -122,7 +126,7 @@ model Provider {
   @@index([categoryId])
 }
 
-/// Subscription plan (name + fee) — always scoped to a provider.
+/// System-wide subscription plan (name + fee) — always scoped to a provider.
 model SubscriptionType {
   id Int @id @default(autoincrement())
 
@@ -203,6 +207,8 @@ model VaultAccount {
   notes String?
 
   reminderConfig String?
+  /// JSON: [{ id, name, cadence: daily|weekly|monthly }]
+  divTasks String?
 
   archived  Boolean @default(false)
   sortOrder Int     @default(0)
@@ -247,6 +253,9 @@ model UsageMonth {
   quota9  Float @default(0)
   quota10 Float @default(0)
 
+  /// JSON: { [taskId]: boolean } completion for this bill period
+  divDone String?
+
   note String?
 
   createdAt DateTime @default(now())
@@ -270,8 +279,10 @@ model UsageEvent {
   yearMonth String
   mode      String
   amount    Float
-  usedAfter Float
-  note      String?
+  /// Used value before this commit (null for legacy rows)
+  usedBefore Float?
+  usedAfter  Float
+  note       String?
 
   createdAt DateTime @default(now())
 

@@ -59,6 +59,23 @@ export function activeQuotaSlots(defs: QuotaDefs): QuotaSlot[] {
   return QUOTA_SLOTS.filter((n) => defs[n - 1] != null);
 }
 
+/**
+ * Usage UI: show a sub-quota only when account capacity is defined,
+ * or when usage already has a filled value (e.g. check-in).
+ */
+export function visibleUsageQuotaSlots(input: {
+  capacity?: Partial<Record<QuotaKey, number | null>> | null;
+  quotas?: Partial<Record<QuotaKey, number | null>> | null;
+}): QuotaSlot[] {
+  return QUOTA_SLOTS.filter((n) => {
+    const k = quotaKey(n);
+    const cap = input.capacity?.[k];
+    if (cap != null && Number.isFinite(Number(cap))) return true;
+    const used = input.quotas?.[k];
+    return used != null && Number(used) > 0;
+  });
+}
+
 export const TIMEZONES = [
   'UTC',
   'America/Los_Angeles',

@@ -59,7 +59,28 @@
 
   .table-scroll > table {
     width: 100%;
+    /* auto avoids column overlap; 1%/99% stretch fills without a right gap */
+    table-layout: auto;
     background-color: var(--card);
+  }
+
+  .table-scroll > table th,
+  .table-scroll > table td {
+    vertical-align: middle;
+  }
+
+  .table-scroll > table .col-fit {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .table-scroll > table .col-expand {
+    width: 99%;
+  }
+
+  .table-scroll > table .col-expand > * {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .table-scroll::-webkit-scrollbar {

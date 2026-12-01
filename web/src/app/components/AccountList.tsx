@@ -102,15 +102,15 @@ export function AccountList({
     key: AccountSortKey;
     label: string;
     className?: string;
-    align?: 'left' | 'right';
+    align?: 'left' | 'right' | 'center';
   }[] = [
-    { key: 'alias', label: t(locale, 'colAlias') },
+    { key: 'alias', label: t(locale, 'colAlias'), className: 'col-fit' },
     ...(!hideProvider
       ? [
           {
             key: 'provider' as const,
             label: t(locale, 'colProvider'),
-            className: 'hidden md:table-cell',
+            className: 'col-fit hidden max-w-[9rem] md:table-cell',
           },
         ]
       : []),
@@ -119,35 +119,44 @@ export function AccountList({
           {
             key: 'category' as const,
             label: t(locale, 'colCategory'),
-            className: 'hidden lg:table-cell',
+            className: 'col-fit hidden lg:table-cell',
           },
         ]
       : []),
     {
       key: 'subscription',
       label: t(locale, 'colSubscription'),
-      className: 'hidden md:table-cell',
+      className: 'col-fit hidden md:table-cell',
     },
-    { key: 'usedPct', label: t(locale, 'colUsedPct') },
+    { key: 'usedPct', label: t(locale, 'colUsedPct'), className: 'col-expand min-w-[8rem]' },
     {
       key: 'countdown',
       label: t(locale, 'colCountdown'),
-      className: 'text-right',
+      className: 'col-fit text-right',
       align: 'right',
     },
-    { key: 'billDay', label: t(locale, 'colBillDay'), className: 'hidden xl:table-cell' },
+    {
+      key: 'billDay',
+      label: t(locale, 'colBillDay'),
+      className: 'col-fit hidden xl:table-cell',
+    },
     {
       key: 'expires',
       label: t(locale, 'colStart'),
-      className: 'hidden 2xl:table-cell',
+      className: 'col-fit hidden 2xl:table-cell',
     },
-    { key: 'urgency', label: t(locale, 'colUrgency'), className: 'hidden lg:table-cell' },
+    {
+      key: 'urgency',
+      label: t(locale, 'colUrgency'),
+      className: 'col-fit hidden lg:table-cell',
+      align: 'center',
+    },
   ];
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <div className="table-scroll">
-        <table className="w-full min-w-[560px] border-collapse text-xs md:min-w-[720px]">
+        <table className="w-full border-collapse text-xs">
           <thead>
             <tr>
               {cols.map((c) => (
@@ -155,7 +164,11 @@ export function AccountList({
                   key={c.key}
                   className={cn(
                     'table-th sticky top-0 z-10 border-b px-2.5 py-1.5 font-medium',
-                    c.align === 'right' ? 'text-right' : 'text-left',
+                    c.align === 'right'
+                      ? 'text-right'
+                      : c.align === 'center'
+                        ? 'text-center'
+                        : 'text-left',
                     c.className,
                   )}
                 >
@@ -164,6 +177,7 @@ export function AccountList({
                     className={cn(
                       'inline-flex items-center gap-1 hover:text-foreground',
                       c.align === 'right' && 'flex-row-reverse',
+                      c.align === 'center' && 'justify-center',
                     )}
                     onClick={() => toggleSort(c.key)}
                   >
@@ -172,7 +186,7 @@ export function AccountList({
                   </button>
                 </th>
               ))}
-              <th className="table-th sticky top-0 z-10 border-b px-2.5 py-1.5 text-right font-medium">
+              <th className="table-th col-fit sticky top-0 z-10 border-b px-2.5 py-1.5 text-right font-medium">
                 {t(locale, 'colActions')}
               </th>
             </tr>
@@ -221,23 +235,25 @@ function TotalsRow({
     .join(' · ');
   return (
     <tr className="border-t-2 border-border bg-muted/40 font-medium">
-      <td className="px-2.5 py-2" colSpan={2}>
-        {t(locale, 'totals')}
-        <span className="ml-2 text-muted-foreground">({totals.count})</span>
-      </td>
-      <td className="hidden px-2.5 py-2 md:table-cell" colSpan={Math.max(1, colSpan - 5)}>
-        {feeParts ? (
-          <span className="font-mono tabular-nums text-muted-foreground">
-            {t(locale, 'totalFees')}: {feeParts}
+      <td className="px-2.5 py-2" colSpan={colSpan}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>
+            {t(locale, 'totals')}
+            <span className="ml-2 text-muted-foreground">({totals.count})</span>
           </span>
-        ) : null}
-      </td>
-      <td className="px-2.5 py-2 font-mono tabular-nums">
-        {totals.remaining}
-        <span className="text-muted-foreground"> / {totals.quota}</span>
-      </td>
-      <td className="px-2.5 py-2 text-right text-muted-foreground" colSpan={2}>
-        {totals.used} {t(locale, 'used')}
+          {feeParts ? (
+            <span className="font-mono tabular-nums text-muted-foreground">
+              {t(locale, 'totalFees')}: {feeParts}
+            </span>
+          ) : null}
+          <span className="font-mono tabular-nums">
+            {totals.remaining}
+            <span className="text-muted-foreground"> / {totals.quota}</span>
+          </span>
+          <span className="ml-auto tabular-nums text-muted-foreground">
+            {totals.used} {t(locale, 'used')}
+          </span>
+        </div>
       </td>
     </tr>
   );
@@ -347,12 +363,7 @@ function AccountRow({
             />
             <div className="flex min-w-0 flex-col gap-0.5">
               <div className="flex min-w-0 items-center gap-0.5">
-                <span
-                  className="truncate font-medium"
-                  title={showLoginTip ? a.login! : undefined}
-                >
-                  {a.displayName}
-                </span>
+                <span className="truncate font-medium">{a.displayName}</span>
                 {(a.login || a.loginMasked) && (
                   <BareIcon
                     title={a.login || a.loginMasked || t(locale, 'loginAccount')}
@@ -384,6 +395,9 @@ function AccountRow({
                   </BareIcon>
                 )}
               </div>
+              {showLoginTip && (
+                <span className="truncate text-[10px] text-muted-foreground">{a.login}</span>
+              )}
               {a.cycle.preferUse && (
                 <span className="w-fit rounded bg-orange-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                   {t(locale, 'preferBadge')}
@@ -393,9 +407,9 @@ function AccountRow({
           </div>
         </td>
         {!hideProvider && (
-          <td className="hidden px-2.5 py-1.5 md:table-cell">
+          <td className="col-fit hidden max-w-[9rem] px-2.5 py-1.5 md:table-cell">
             <span
-              className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5"
+              className="inline-flex max-w-full items-center gap-1.5 truncate rounded-md px-1.5 py-0.5"
               style={{
                 background: resolveProviderBg(
                   a.provider,
@@ -410,19 +424,19 @@ function AccountRow({
                 iconUrl={a.providerIconUrl}
                 size={18}
               />
-              <span>{a.provider || '—'}</span>
+              <span className="truncate">{a.provider || '—'}</span>
             </span>
           </td>
         )}
         {!hideCategory && (
-          <td className="hidden px-2.5 py-1.5 text-muted-foreground lg:table-cell">
+          <td className="col-fit hidden px-2.5 py-1.5 text-muted-foreground lg:table-cell">
             {a.category}
           </td>
         )}
-        <td className="hidden px-2.5 py-1.5 text-muted-foreground md:table-cell">
+        <td className="col-fit hidden px-2.5 py-1.5 text-muted-foreground md:table-cell">
           {a.subscriptionLabel || a.subscriptionType || '—'}
         </td>
-        <td className="px-2.5 py-1.5">
+        <td className="col-expand px-2.5 py-1.5">
           <UsageSlider
             used={a.quotaUsed}
             quota={a.quotaTotal}
@@ -431,16 +445,16 @@ function AccountRow({
             onBump={(delta) => void onBump(a.id, delta)}
           />
         </td>
-        <td className="px-2.5 py-1.5 text-right font-medium tabular-nums">
+        <td className="col-fit px-2.5 py-1.5 text-right font-medium tabular-nums">
           {a.countdown}
         </td>
-        <td className="hidden px-2.5 py-1.5 text-muted-foreground xl:table-cell">
+        <td className="col-fit hidden px-2.5 py-1.5 text-muted-foreground xl:table-cell">
           {a.billDay} · {formatTime24(a.billTime)}
           {a.timezone && a.timezone !== 'UTC' ? (
             <span className="ml-1 opacity-70">{a.timezone}</span>
           ) : null}
         </td>
-        <td className="hidden px-2.5 py-1.5 text-muted-foreground 2xl:table-cell">
+        <td className="col-fit hidden px-2.5 py-1.5 text-muted-foreground 2xl:table-cell">
           {a.startYearMonth ? (
             <span>
               {a.startYearMonth}
@@ -455,19 +469,25 @@ function AccountRow({
             '—'
           )}
         </td>
-        <td className="hidden px-2.5 py-1.5 font-mono tabular-nums text-muted-foreground lg:table-cell">
-          {Number.isFinite(a.cycle.urgencyScore) ? a.cycle.urgencyScore : '∞'}
+        <td className="col-fit hidden px-2.5 py-1.5 text-center font-mono tabular-nums text-muted-foreground lg:table-cell">
+          <span className="inline-flex items-center justify-center gap-1.5">
+            <span
+              className={cn('h-1.5 w-1.5 shrink-0 rounded-full', urgencyDotClass(a.cycle.urgencyScore))}
+              aria-hidden
+            />
+            {Number.isFinite(a.cycle.urgencyScore) ? a.cycle.urgencyScore : '∞'}
+          </span>
         </td>
-        <td className="px-2.5 py-1.5">
+        <td className="col-fit px-2.5 py-1.5">
           <div className="flex flex-wrap items-center justify-end gap-0.5">
-            {onCheckin && (
-              <BareIcon title={t(locale, 'checkin')} onClick={() => onCheckin(a)}>
-                <Check className="h-3.5 w-3.5" />
-              </BareIcon>
-            )}
             {onOpenUsage && (
               <BareIcon title={t(locale, 'navUsage')} onClick={() => onOpenUsage(a)}>
                 <Gauge className="h-3.5 w-3.5" />
+              </BareIcon>
+            )}
+            {onCheckin && (
+              <BareIcon title={t(locale, 'checkin')} onClick={() => onCheckin(a)}>
+                <Check className="h-3.5 w-3.5" />
               </BareIcon>
             )}
           </div>
@@ -485,4 +505,12 @@ function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
   ) : (
     <ArrowDown className="h-3.5 w-3.5 text-primary" />
   );
+}
+
+function urgencyDotClass(score: number): string {
+  if (!Number.isFinite(score)) return 'bg-orange-500';
+  if (score >= 2) return 'bg-orange-500';
+  if (score >= 0.5) return 'bg-amber-400';
+  if (score > 0) return 'bg-emerald-500/80';
+  return 'bg-muted-foreground/40';
 }

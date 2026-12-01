@@ -87,6 +87,10 @@ export type Account = {
   quotaDefs?: QuotaDef[];
   yearMonth?: string;
   notes: string | null;
+  /** Effective div tasks (override or provider default). */
+  divTasks?: DivTask[];
+  divTasksInherited?: boolean;
+  providerDivTasks?: DivTask[];
   archived: boolean;
   gravatarUrl?: string;
   avatarUrl?: string;
@@ -103,6 +107,7 @@ export type DictItem = {
   colorDerived?: boolean;
   iconUrl?: string | null;
   quotaDefs?: QuotaDef[];
+  divTasks?: DivTask[];
   sortOrder: number;
   archived: boolean;
   categoryId?: string | null;
@@ -122,6 +127,19 @@ export type SubscriptionItem = {
   label: string;
 };
 
+export type DivCadence = 'daily' | 'weekly' | 'monthly';
+export type DivTask = {
+  id: string;
+  name: string;
+  cadence: DivCadence;
+  icon: string;
+};
+
+export type DivSlotInfo = {
+  count: number;
+  active: number | null;
+};
+
 export type UsageItem = {
   id: string;
   yearMonth: string;
@@ -133,6 +151,9 @@ export type UsageItem = {
   capacity?: Partial<Record<QuotaKey, number | null>>;
   quotaDefs?: QuotaDef[] | null;
   note: string | null;
+  divTasks?: DivTask[];
+  divDone?: Record<string, boolean[] | boolean>;
+  divSlots?: Record<DivCadence, DivSlotInfo>;
   account: {
     id: string;
     alias: string;
@@ -147,6 +168,11 @@ export type UsageItem = {
     avatarUrl?: string | null;
     avatarIconUrl?: string | null;
     gravatarUrl?: string | null;
+    startYearMonth?: string | null;
+    currentPeriod?: number | null;
+    totalPeriods?: number | null;
+    expiresDate?: string | null;
+    subscriptionLabel?: string | null;
   };
 };
 

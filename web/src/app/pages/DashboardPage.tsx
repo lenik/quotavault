@@ -79,7 +79,7 @@ export function DashboardPage({
   const totalRemaining = accounts.reduce((s, a) => s + a.cycle.remaining, 0);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col px-3 pb-6 pt-3 sm:px-4">
+    <div className="flex flex-col px-3 pb-6 pt-3 sm:px-4">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold tracking-tight">{t(locale, 'navBoard')}</h1>

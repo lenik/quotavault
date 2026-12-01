@@ -44,7 +44,12 @@ export function UsageSlider({
   }
 
   return (
-    <div className="flex min-w-[120px] flex-col gap-0.5">
+    <div
+      data-usage-interactive=""
+      className="flex w-full min-w-0 flex-col gap-0.5"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <div className="flex items-baseline justify-between gap-2 font-mono text-[11px] tabular-nums">
         <span>
           {Math.round(local * 10) / 10}

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
+import { parseDivTasks } from '../lib/divTasks.js';
 import {
   createCategory,
   createProvider,
@@ -103,19 +104,21 @@ export async function dictRoutes(app: FastifyInstance) {
 
   app.patch<{ Params: { id: string } }>('/api/dicts/providers/:id', async (req, reply) => {
     try {
-      const provider = await updateProvider(
-        req.authUser!.id,
-        req.params.id,
-        req.body as {
-          name?: string;
-          color?: string;
-          colorDerived?: boolean;
-          categoryId?: string;
-          sortOrder?: number;
-          archived?: boolean;
-          quotaDefs?: Array<{ name: string; unit: string } | null> | null;
-        },
-      );
+      const body = (req.body ?? {}) as {
+        name?: string;
+        color?: string;
+        colorDerived?: boolean;
+        categoryId?: string;
+        sortOrder?: number;
+        archived?: boolean;
+        quotaDefs?: Array<{ name: string; unit: string } | null> | null;
+        divTasks?: unknown;
+      };
+      const provider = await updateProvider(req.authUser!.id, req.params.id, {
+        ...body,
+        divTasks:
+          body.divTasks === undefined ? undefined : parseDivTasks(body.divTasks),
+      });
       return { provider };
     } catch (e) {
       const err = e as Error & { statusCode?: number };

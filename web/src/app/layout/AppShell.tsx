@@ -82,6 +82,14 @@ export function AppShell({
         ))}
       </nav>
 
+    <div className="flex items-center justify-end px-1">
+        <ThemeLocaleSwitchers
+          locale={locale}
+          themeId={themeId}
+          onLocale={onLocale}
+          onTheme={onTheme}
+        />
+      </div>
       <div className="mt-auto space-y-1.5 border-t border-border pt-2">
         <div className="flex items-center gap-1.5 px-1">
           <img
@@ -93,19 +101,12 @@ export function AppShell({
           <p className="min-w-0 flex-1 truncate text-xs font-medium">
             {user.displayName || user.username}
           </p>
-        </div>
-        <div className="flex items-center justify-between px-1">
-          <ThemeLocaleSwitchers
-            locale={locale}
-            themeId={themeId}
-            onLocale={onLocale}
-            onTheme={onTheme}
-          />
           <button
             type="button"
             title={t(locale, 'logout')}
+            aria-label={t(locale, 'logout')}
             onClick={onLogout}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <LogOut className="h-3.5 w-3.5" />
           </button>

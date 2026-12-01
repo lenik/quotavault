@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import {
+  changePassword,
   clearApiToken,
   listUsers,
   rotateApiToken,
@@ -116,6 +117,23 @@ export async function settingsRoutes(app: FastifyInstance) {
       return reply.send(fs.createReadStream(file.absPath));
     },
   );
+
+  app.post('/api/settings/password', async (req, reply) => {
+    const body = (req.body ?? {}) as {
+      currentPassword?: string;
+      newPassword?: string;
+    };
+    try {
+      await changePassword(req.authUser!.id, {
+        currentPassword: body.currentPassword ?? '',
+        newPassword: body.newPassword ?? '',
+      });
+      return { ok: true };
+    } catch (e) {
+      const err = e as Error & { statusCode?: number };
+      return reply.status(err.statusCode ?? 500).send({ error: err.message });
+    }
+  });
 
   app.post('/api/settings/api-token', async (req) => {
     const token = await rotateApiToken(req.authUser!.id);

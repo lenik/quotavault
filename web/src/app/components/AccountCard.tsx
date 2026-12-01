@@ -1,4 +1,13 @@
-import { Check, Copy, FileKey, Gauge, KeyRound } from 'lucide-react';
+import {
+  Calendar,
+  CalendarClock,
+  Check,
+  Copy,
+  FileKey,
+  Gauge,
+  KeyRound,
+  Layers,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import type { Account } from '../lib/api';
 import { api } from '../lib/api';
@@ -148,10 +157,7 @@ export function AccountCard({
             />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-0.5">
-                <h3
-                  className="truncate text-sm font-semibold tracking-tight text-color-heading"
-                  title={showLoginTip ? account.login! : undefined}
-                >
+                <h3 className="truncate text-sm font-semibold tracking-tight text-color-heading">
                   {account.displayName}
                 </h3>
                 {(account.login || account.loginMasked) && (
@@ -190,6 +196,9 @@ export function AccountCard({
                   </BareIcon>
                 )}
               </div>
+              {showLoginTip && (
+                <p className="truncate text-[11px] text-muted-foreground">{account.login}</p>
+              )}
               {groupMode !== 'provider' && (
                 <p
                   className="mt-0.5 inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-size-meta text-foreground/80"
@@ -224,16 +233,18 @@ export function AccountCard({
               )}
             </div>
           </div>
-          {onCheckin && (
-            <BareIcon title={t(locale, 'checkin')} onClick={onCheckin}>
-              <Check className="h-4 w-4" />
-            </BareIcon>
-          )}
-          {onOpenUsage && (
-            <BareIcon title={t(locale, 'navUsage')} onClick={onOpenUsage}>
-              <Gauge className="h-4 w-4" />
-            </BareIcon>
-          )}
+          <div>
+            {onOpenUsage && (
+              <BareIcon title={t(locale, 'navUsage')} onClick={onOpenUsage}>
+                <Gauge className="h-4 w-4" />
+              </BareIcon>
+            )}
+            {onCheckin && (
+              <BareIcon title={t(locale, 'checkin')} onClick={onCheckin}>
+                <Check className="h-4 w-4" />
+              </BareIcon>
+            )}
+          </div>
         </header>
 
         <UsageSlider
@@ -262,22 +273,41 @@ export function AccountCard({
             {account.countdown}
           </span>
         </div>
-        {(account.startYearMonth || account.currentPeriod != null) && (
+        {(account.startYearMonth ||
+          account.currentPeriod != null ||
+          account.expiresDate ||
+          account.expiresAt) && (
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-size-caption text-muted-foreground">
-            <span>
-              {account.startYearMonth
-                ? `${t(locale, 'startYearMonth')} ${account.startYearMonth}`
-                : null}
-              {account.currentPeriod != null
-                ? ` · ${t(locale, 'currentPeriod')} ${account.currentPeriod}`
-                : null}
-              {account.totalPeriods != null ? ` / ${account.totalPeriods}` : null}
+            <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
+              {account.startYearMonth ? (
+                <span
+                  className="inline-flex items-center gap-1"
+                  title={t(locale, 'startYearMonth')}
+                >
+                  <Calendar className="h-3 w-3 opacity-70" aria-hidden />
+                  {account.startYearMonth}
+                </span>
+              ) : null}
+              {account.currentPeriod != null ? (
+                <span
+                  className="inline-flex items-center gap-1"
+                  title={t(locale, 'currentPeriod')}
+                >
+                  <Layers className="h-3 w-3 opacity-70" aria-hidden />
+                  {account.currentPeriod}
+                  {account.totalPeriods != null ? `/${account.totalPeriods}` : ''}
+                </span>
+              ) : null}
             </span>
-            <span>
-              {account.expiresDate || account.expiresAt
-                ? `${t(locale, 'expiresAt')} ${account.expiresDate || account.expiresAt?.slice(0, 10)}`
-                : null}
-            </span>
+            {account.expiresDate || account.expiresAt ? (
+              <span
+                className="inline-flex items-center gap-1 tabular-nums"
+                title={t(locale, 'expiresAt')}
+              >
+                <CalendarClock className="h-3 w-3 opacity-70" aria-hidden />
+                {account.expiresDate || account.expiresAt?.slice(0, 10)}
+              </span>
+            ) : null}
           </div>
         )}
       </article>

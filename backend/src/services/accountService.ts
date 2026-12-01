@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma.js';
 import { encryptSecret, decryptSecret, hintFromSecret } from '../lib/crypto.js';
 import {
+  billPeriodYearMonth,
   computeCycle,
   computeSubscriptionProgress,
   compareByUrgency,
@@ -10,6 +11,12 @@ import {
   startYearMonthFromPeriod,
   type BillCycleSnapshot,
 } from '../lib/billCycle.js';
+import {
+  parseDivTasks,
+  resolveDivTasks,
+  serializeDivTasks,
+  type DivTask,
+} from '../lib/divTasks.js';
 import {
   parseQuotaDefsJson,
   parseQuotaInput,
@@ -86,6 +93,12 @@ export type AccountPublic = {
   quotaDefs: QuotaDefs;
   yearMonth: string;
   notes: string | null;
+  /** Effective div tasks (account override or provider default). */
+  divTasks: DivTask[];
+  /** True when using provider defaults (account.divTasks is unset). */
+  divTasksInherited: boolean;
+  /** Provider defaults (for UI). */
+  providerDivTasks: DivTask[];
   archived: boolean;
   gravatarUrl: string;
   avatarUrl: string;
@@ -128,6 +141,7 @@ type AccountRow = {
   quota9?: number | null;
   quota10?: number | null;
   notes: string | null;
+  divTasks?: string | null;
   archived: boolean;
   updatedAt?: Date;
   category: { code: string; name: string; color: string; colorDerived?: boolean } | null;
@@ -138,6 +152,7 @@ type AccountRow = {
     colorDerived?: boolean;
     icon?: string | null;
     quotaDefs?: string | null;
+    divTasks?: string | null;
     updatedAt?: Date;
   } | null;
   subscriptionType: {
@@ -263,6 +278,14 @@ function toPublic(
     quotaDefs,
     yearMonth,
     notes: row.notes,
+    ...(() => {
+      const resolved = resolveDivTasks(row.divTasks, row.provider?.divTasks);
+      return {
+        divTasks: resolved.tasks,
+        divTasksInherited: resolved.inherited,
+        providerDivTasks: parseDivTasks(row.provider?.divTasks),
+      };
+    })(),
     archived: row.archived,
     gravatarUrl: gravatar,
     avatarUrl: customOriginal || gravatar,
@@ -310,7 +333,7 @@ export async function listAccounts(
   opts?: { includeArchived?: boolean; includeSecrets?: boolean },
 ) {
   await ensureDefaultDicts(userId);
-  const yearMonth = await ensureCurrentMonthRows(userId);
+  const { keys } = await ensureCurrentMonthRows(userId);
   const defaultTz = await userTimezone(userId);
   const rows = await prisma.vaultAccount.findMany({
     where: {
@@ -322,12 +345,30 @@ export async function listAccounts(
   });
   const usage = await usageForAccounts(
     userId,
-    rows.map((r) => r.id),
-    yearMonth,
+    rows.map((r) => ({
+      id: r.id,
+      yearMonth:
+        keys.get(r.id) ??
+        billPeriodYearMonth(
+          r.billDay,
+          r.billTime,
+          new Date(),
+          normalizeTimezone(r.timezone || defaultTz),
+        ),
+    })),
   );
   const mapped = rows.map((r) => {
     const u = usage.get(r.id);
-    return toPublic(r, u?.used ?? 0, yearMonth, {
+    const ym =
+      u?.yearMonth ??
+      keys.get(r.id) ??
+      billPeriodYearMonth(
+        r.billDay,
+        r.billTime,
+        new Date(),
+        normalizeTimezone(r.timezone || defaultTz),
+      );
+    return toPublic(r, u?.used ?? 0, ym, {
       includeSecrets: opts?.includeSecrets,
       userTimezone: defaultTz,
       quotaConsumed: u?.quotas,
@@ -337,8 +378,20 @@ export async function listAccounts(
   return mapped;
 }
 
+function periodKeyForRow(
+  row: { billDay: number; billTime: string; timezone: string | null },
+  userTimezone: string,
+  now: Date = new Date(),
+): string {
+  return billPeriodYearMonth(
+    row.billDay,
+    row.billTime,
+    now,
+    normalizeTimezone(row.timezone || userTimezone),
+  );
+}
+
 export async function getAccount(userId: number, code: string, includeSecrets = false) {
-  const yearMonth = currentYearMonth();
   const defaultTz = await userTimezone(userId);
   const row = await prisma.vaultAccount.findFirst({
     where: { code, userId },
@@ -349,9 +402,10 @@ export async function getAccount(userId: number, code: string, includeSecrets = 
     (err as Error & { statusCode?: number }).statusCode = 404;
     throw err;
   }
-  const usage = await usageForAccounts(userId, [row.id], yearMonth);
+  const yearMonth = periodKeyForRow(row, defaultTz);
+  const usage = await usageForAccounts(userId, [{ id: row.id, yearMonth }]);
   const u = usage.get(row.id);
-  return toPublic(row, u?.used ?? 0, yearMonth, {
+  return toPublic(row, u?.used ?? 0, u?.yearMonth ?? yearMonth, {
     includeSecrets,
     userTimezone: defaultTz,
     quotaConsumed: u?.quotas,
@@ -394,6 +448,7 @@ type UpsertInput = {
   quotaTotal?: number;
   quotas?: Partial<Record<QuotaKey, number | null>>;
   notes?: string | null;
+  divTasks?: DivTask[] | null;
   archived?: boolean;
   subscriptionTypeId?: string | null;
 };
@@ -495,11 +550,18 @@ export async function createAccount(userId: number, input: UpsertInput) {
       quotaTotal: Math.max(0, input.quotaTotal ?? 100),
       ...quotaPatch,
       notes: input.notes?.trim() || null,
+      divTasks:
+        input.divTasks === null
+          ? null
+          : input.divTasks !== undefined
+            ? serializeDivTasks(input.divTasks, { explicitEmpty: true })
+            : null,
     },
     include: { category: true, provider: true, subscriptionType: true },
   });
-  const yearMonth = await ensureCurrentMonthRows(userId);
   const defaultTz = await userTimezone(userId);
+  const yearMonth = periodKeyForRow(row, defaultTz);
+  await ensureCurrentMonthRows(userId);
   return toPublic(row, 0, yearMonth, { userTimezone: defaultTz });
 }
 
@@ -518,6 +580,12 @@ export async function updateAccount(userId: number, code: string, input: Partial
   if (input.timezone !== undefined) {
     const tzRaw = input.timezone != null ? String(input.timezone).trim() : '';
     data.timezone = tzRaw ? normalizeTimezone(tzRaw) : null;
+  }
+  if (input.divTasks !== undefined) {
+    data.divTasks =
+      input.divTasks === null
+        ? null
+        : serializeDivTasks(input.divTasks, { explicitEmpty: true });
   }
   const quotaPatch = quotaDataFromInput(input);
   for (const n of QUOTA_SLOTS) {
@@ -618,11 +686,11 @@ export async function updateAccount(userId: number, code: string, input: Partial
     data,
     include: { category: true, provider: true, subscriptionType: true },
   });
-  const yearMonth = currentYearMonth();
   const defaultTz = await userTimezone(userId);
-  const usage = await usageForAccounts(userId, [row.id], yearMonth);
+  const yearMonth = periodKeyForRow(row, defaultTz);
+  const usage = await usageForAccounts(userId, [{ id: row.id, yearMonth }]);
   const u = usage.get(row.id);
-  return toPublic(row, u?.used ?? 0, yearMonth, {
+  return toPublic(row, u?.used ?? 0, u?.yearMonth ?? yearMonth, {
     userTimezone: defaultTz,
     quotaConsumed: u?.quotas,
   });

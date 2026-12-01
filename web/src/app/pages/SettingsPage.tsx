@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Copy, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, type User } from '../lib/api';
+import { api, setToken, type User } from '../lib/api';
 import { fileToBase64, makeAvatarIcon, blobToBase64 } from '../lib/avatar';
 import {
   THEME_GROUPS,
@@ -35,6 +35,10 @@ export function SettingsPage({
   const [apiToken, setApiToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const grouped = themesByGroup();
 
@@ -137,6 +141,31 @@ export function SettingsPage({
     }
   }
 
+  async function savePassword() {
+    if (newPassword !== confirmPassword) {
+      toast.error(t(locale, 'passwordMismatch'));
+      return;
+    }
+    setPwBusy(true);
+    try {
+      await api('/api/settings/password', {
+        method: 'POST',
+        json: { currentPassword, newPassword },
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success(t(locale, 'passwordChanged'));
+      // Sessions cleared server-side — force re-login.
+      setToken(null);
+      window.location.href = '/';
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t(locale, 'fail'));
+    } finally {
+      setPwBusy(false);
+    }
+  }
+
   const hasCustomAvatar = Boolean(
     user.avatarIconUrl &&
       !user.avatarIconUrl.includes('gravatar.com') &&
@@ -146,7 +175,7 @@ export function SettingsPage({
     user.avatarIconUrl || user.avatarUrl || user.gravatarUrl || '';
 
   return (
-    <div className="mx-auto max-w-xl px-2.5 py-1.5 sm:px-4">
+    <div className="px-2.5 py-1.5 sm:px-4">
       <h1 className="mb-4 text-base font-semibold tracking-tight">{t(locale, 'settings')}</h1>
 
       <section className="mb-5 space-y-3 rounded-xl border border-border bg-card p-3 shadow-sm">
@@ -328,6 +357,54 @@ export function SettingsPage({
         )}
         <button type="button" className="btn-outline" onClick={() => void rotateToken()}>
           {user.hasApiToken ? t(locale, 'resetToken') : t(locale, 'genToken')}
+        </button>
+      </section>
+
+      <section className="mb-5 space-y-3 rounded-xl border border-border bg-card p-3 shadow-sm">
+        <h2 className="text-section-label">{t(locale, 'changePassword')}</h2>
+        <label className="block space-y-1">
+          <span className="text-size-meta text-muted-foreground">
+            {t(locale, 'currentPassword')}
+          </span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-size-meta text-muted-foreground">
+            {t(locale, 'newPassword')}
+          </span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-size-meta text-muted-foreground">
+            {t(locale, 'confirmPassword')}
+          </span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={pwBusy || !currentPassword || !newPassword}
+          onClick={() => void savePassword()}
+        >
+          {t(locale, 'changePassword')}
         </button>
       </section>
 

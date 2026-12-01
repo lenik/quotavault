@@ -2,6 +2,11 @@ import { prisma } from '../lib/prisma.js';
 import { colorFromName, colorFromProviderName } from '../lib/colorFromName.js';
 import { defaultProviderIconUrl } from '../lib/providerIcons.js';
 import {
+  parseDivTasks,
+  serializeDivTasks,
+  type DivTask,
+} from '../lib/divTasks.js';
+import {
   CURSOR_QUOTA_DEFS,
   parseQuotaDefsJson,
   serializeQuotaDefs,
@@ -64,7 +69,138 @@ const DEFAULT_TREE: SeedCat[] = [
   },
 ];
 
-export async function ensureDefaultDicts(userId: number) {
+/** Dictionaries are system-wide. Prefer Lenik's tree as the canonical owner. */
+export async function systemDictUserId(): Promise<number> {
+  const preferred = await prisma.user.findUnique({ where: { username: 'lenik' } });
+  if (preferred) return preferred.id;
+  const grouped = await prisma.category.groupBy({
+    by: ['userId'],
+    _count: { _all: true },
+  });
+  grouped.sort((a, b) => b._count._all - a._count._all);
+  if (grouped[0]) return grouped[0].userId;
+  const any = await prisma.user.findFirst({ orderBy: { id: 'asc' } });
+  if (!any) {
+    const err = new Error('No users — cannot own dictionaries');
+    (err as Error & { statusCode?: number }).statusCode = 500;
+    throw err;
+  }
+  return any.id;
+}
+
+const CAT_NAME_ALIASES: Record<string, string> = {
+  AI: 'AI Coder',
+  ai: 'AI Coder',
+};
+
+const PROVIDER_NAME_ALIASES: Record<string, string> = {
+  GPT: 'ChatGPT',
+  gpt: 'ChatGPT',
+};
+
+let consolidatePromise: Promise<void> | null = null;
+
+/** Remap accounts off admin's per-user dicts, keep Lenik's as the shared set. */
+async function consolidateSystemDicts() {
+  if (!consolidatePromise) {
+    consolidatePromise = (async () => {
+      const systemId = await systemDictUserId();
+      const others = await prisma.user.findMany({
+        where: { id: { not: systemId } },
+        select: { id: true },
+      });
+      for (const other of others) {
+        const catCount = await prisma.category.count({ where: { userId: other.id } });
+        if (catCount === 0) continue;
+
+        const sysCats = await prisma.category.findMany({ where: { userId: systemId } });
+        const sysProvs = await prisma.provider.findMany({ where: { userId: systemId } });
+        const sysSubs = await prisma.subscriptionType.findMany({ where: { userId: systemId } });
+        const catByName = new Map(sysCats.map((c) => [c.name, c]));
+        const provByName = new Map(sysProvs.map((p) => [p.name, p]));
+        const subByKey = new Map(
+          sysSubs.map((s) => [`${s.providerId}::${s.name}`, s]),
+        );
+
+        const otherCats = await prisma.category.findMany({ where: { userId: other.id } });
+        const otherProvs = await prisma.provider.findMany({ where: { userId: other.id } });
+        const otherSubs = await prisma.subscriptionType.findMany({
+          where: { userId: other.id },
+        });
+
+        const catMap = new Map<number, number>();
+        for (const c of otherCats) {
+          const targetName = CAT_NAME_ALIASES[c.name] ?? c.name;
+          const hit = catByName.get(targetName);
+          if (hit) catMap.set(c.id, hit.id);
+        }
+        const provMap = new Map<number, number>();
+        for (const p of otherProvs) {
+          const targetName = PROVIDER_NAME_ALIASES[p.name] ?? p.name;
+          const hit = provByName.get(targetName);
+          if (hit) provMap.set(p.id, hit.id);
+        }
+        const subMap = new Map<number, number>();
+        for (const s of otherSubs) {
+          const newProvId = provMap.get(s.providerId);
+          if (newProvId == null) continue;
+          const hit = subByKey.get(`${newProvId}::${s.name}`);
+          if (hit) subMap.set(s.id, hit.id);
+        }
+
+        const accounts = await prisma.vaultAccount.findMany({
+          where: {
+            OR: [
+              { categoryId: { in: otherCats.map((c) => c.id) } },
+              { providerId: { in: otherProvs.map((p) => p.id) } },
+              { subscriptionTypeId: { in: otherSubs.map((s) => s.id) } },
+            ],
+          },
+        });
+        for (const a of accounts) {
+          const data: {
+            categoryId?: number | null;
+            providerId?: number | null;
+            subscriptionTypeId?: number | null;
+          } = {};
+          if (a.categoryId != null && catMap.has(a.categoryId)) {
+            data.categoryId = catMap.get(a.categoryId)!;
+          } else if (a.categoryId != null && otherCats.some((c) => c.id === a.categoryId)) {
+            data.categoryId = null;
+          }
+          if (a.providerId != null && provMap.has(a.providerId)) {
+            data.providerId = provMap.get(a.providerId)!;
+          } else if (a.providerId != null && otherProvs.some((p) => p.id === a.providerId)) {
+            data.providerId = null;
+          }
+          if (a.subscriptionTypeId != null && subMap.has(a.subscriptionTypeId)) {
+            data.subscriptionTypeId = subMap.get(a.subscriptionTypeId)!;
+          } else if (
+            a.subscriptionTypeId != null &&
+            otherSubs.some((s) => s.id === a.subscriptionTypeId)
+          ) {
+            data.subscriptionTypeId = null;
+          }
+          if (Object.keys(data).length > 0) {
+            await prisma.vaultAccount.update({ where: { id: a.id }, data });
+          }
+        }
+
+        await prisma.subscriptionType.deleteMany({ where: { userId: other.id } });
+        await prisma.provider.deleteMany({ where: { userId: other.id } });
+        await prisma.category.deleteMany({ where: { userId: other.id } });
+      }
+    })().catch((err) => {
+      consolidatePromise = null;
+      throw err;
+    });
+  }
+  await consolidatePromise;
+}
+
+export async function ensureDefaultDicts(_ignoredUserId?: number) {
+  await consolidateSystemDicts();
+  const userId = await systemDictUserId();
   const catCount = await prisma.category.count({ where: { userId } });
   if (catCount === 0) {
     for (const [i, cat] of DEFAULT_TREE.entries()) {
@@ -282,6 +418,7 @@ function mapProvider(row: {
   colorDerived?: boolean;
   icon?: string | null;
   quotaDefs?: string | null;
+  divTasks?: string | null;
   sortOrder: number;
   archived: boolean;
   updatedAt?: Date;
@@ -299,6 +436,7 @@ function mapProvider(row: {
       ? `/api/media/provider-icons/${row.code}${v}`
       : defaultProviderIconUrl(row.name),
     quotaDefs: parseQuotaDefsJson(row.quotaDefs),
+    divTasks: parseDivTasks(row.divTasks),
     sortOrder: row.sortOrder,
     archived: row.archived,
     categoryId: row.category?.code ?? null,
@@ -720,6 +858,7 @@ async function seedPlansForProvider(userId: number, providerId: number, provider
 
 /** Merge real plan seeds for every provider (safe to re-run). */
 export async function ensureAllProviderPlans(userId: number) {
+  userId = await systemDictUserId();
   const providers = await prisma.provider.findMany({ where: { userId } });
   for (const p of providers) {
     await seedPlansForProvider(userId, p.id, p.name);
@@ -727,6 +866,7 @@ export async function ensureAllProviderPlans(userId: number) {
 }
 
 export async function listCategories(userId: number, includeArchived = false) {
+  userId = await systemDictUserId();
   await ensureDefaultDicts(userId);
   const rows = await prisma.category.findMany({
     where: { userId, ...(includeArchived ? {} : { archived: false }) },
@@ -739,6 +879,7 @@ export async function listProviders(
   userId: number,
   opts?: { includeArchived?: boolean; categoryId?: string | null },
 ) {
+  userId = await systemDictUserId();
   await ensureDefaultDicts(userId);
   let categoryDbId: number | undefined;
   if (opts?.categoryId) {
@@ -763,6 +904,7 @@ export async function createCategory(
   userId: number,
   input: { name: string; color?: string; colorDerived?: boolean },
 ) {
+  userId = await systemDictUserId();
   const n = input.name.trim();
   if (!n) {
     const err = new Error('Name is required');
@@ -791,6 +933,7 @@ export async function createProvider(
   userId: number,
   input: { name: string; categoryId: string; color?: string; colorDerived?: boolean },
 ) {
+  userId = await systemDictUserId();
   const n = input.name.trim();
   if (!n) {
     const err = new Error('Name is required');
@@ -837,6 +980,7 @@ export async function updateCategory(
     archived?: boolean;
   },
 ) {
+  userId = await systemDictUserId();
   const existing = await prisma.category.findFirst({ where: { code, userId } });
   if (!existing) {
     const err = new Error('Category not found');
@@ -894,8 +1038,10 @@ export async function updateProvider(
     sortOrder?: number;
     archived?: boolean;
     quotaDefs?: QuotaDefs | null;
+    divTasks?: DivTask[] | null;
   },
 ) {
+  userId = await systemDictUserId();
   const existing = await prisma.provider.findFirst({ where: { code, userId } });
   if (!existing) {
     const err = new Error('Provider not found');
@@ -944,6 +1090,9 @@ export async function updateProvider(
         ...(data.archived != null ? { archived: data.archived } : {}),
         ...(data.quotaDefs !== undefined
           ? { quotaDefs: serializeQuotaDefs(data.quotaDefs) }
+          : {}),
+        ...(data.divTasks !== undefined
+          ? { divTasks: serializeDivTasks(data.divTasks) }
           : {}),
       },
       include: { category: true },
@@ -1016,6 +1165,7 @@ async function mergeProviders(
 }
 
 export async function deleteCategory(userId: number, code: string) {
+  userId = await systemDictUserId();
   const existing = await prisma.category.findFirst({ where: { code, userId } });
   if (!existing) {
     const err = new Error('Category not found');
@@ -1054,6 +1204,7 @@ export async function deleteCategory(userId: number, code: string) {
 }
 
 export async function deleteProvider(userId: number, code: string) {
+  userId = await systemDictUserId();
   const existing = await prisma.provider.findFirst({ where: { code, userId } });
   if (!existing) {
     const err = new Error('Provider not found');
@@ -1076,6 +1227,7 @@ export async function deleteProvider(userId: number, code: string) {
 }
 
 export async function resolveCategoryId(userId: number, nameOrCode?: string | null) {
+  userId = await systemDictUserId();
   if (!nameOrCode?.trim()) return null;
   const v = nameOrCode.trim();
   const byCode = await prisma.category.findFirst({ where: { userId, code: v } });
@@ -1093,6 +1245,7 @@ export async function resolveProviderId(
   nameOrCode?: string | null,
   categoryId?: number | null,
 ) {
+  userId = await systemDictUserId();
   if (!nameOrCode?.trim()) return null;
   const v = nameOrCode.trim();
   const byCode = await prisma.provider.findFirst({ where: { userId, code: v } });
@@ -1114,6 +1267,7 @@ export async function listSubscriptionTypes(
   userId: number,
   opts?: { includeArchived?: boolean; providerId?: string | null },
 ) {
+  userId = await systemDictUserId();
   await ensureDefaultDicts(userId);
   let providerDbId: number | undefined;
   if (opts?.providerId) {
@@ -1149,6 +1303,7 @@ export async function createSubscriptionType(
     providerId?: string | null;
   },
 ) {
+  userId = await systemDictUserId();
   const n = input.name.trim();
   if (!n) {
     const err = new Error('Name is required');
@@ -1202,6 +1357,7 @@ export async function updateSubscriptionType(
     archived?: boolean;
   },
 ) {
+  userId = await systemDictUserId();
   const existing = await prisma.subscriptionType.findFirst({
     where: { code, userId },
   });
@@ -1262,6 +1418,7 @@ export async function updateSubscriptionType(
 }
 
 export async function deleteSubscriptionType(userId: number, code: string) {
+  userId = await systemDictUserId();
   const existing = await prisma.subscriptionType.findFirst({
     where: { code, userId },
   });
